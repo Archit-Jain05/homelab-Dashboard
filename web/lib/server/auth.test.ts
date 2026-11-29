@@ -1,0 +1,46 @@
+import { randomBytes, scryptSync } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { authorize, checkPassword, COOKIE, failed, locked, makeToken, sameOrigin, validToken } from "./auth";
+
+const salt = randomBytes(16);
+const auth = {
+  salt: salt.toString("base64"),
+  hash: scryptSync("correct horse battery", salt, 32, { N: 16384, r: 8, p: 1 }).toString("base64"),
+  secret: randomBytes(32).toString("base64"),
+};
+const req = (headers: Record<string, string>) => new Request("http://pi/api", { headers });
+
+describe("auth", () => {
+  it("accepts only the right password", () => {
+    expect(checkPassword(auth, "correct horse battery")).toBe(true);
+    expect(checkPassword(auth, "correct horse")).toBe(false);
+  });
+  it("rejects expired, altered, foreign and missing tokens", () => {
+    const t = makeToken(auth);
+    expect(validToken(auth, t)).toBe(true);
+    expect(validToken(auth, t, Date.now() + 31 * 86400_000)).toBe(false);
+    expect(validToken(auth, `9${t}`)).toBe(false);
+    expect(validToken(auth, `${t}x`)).toBe(false);
+    expect(validToken(auth, `${t}.x`)).toBe(false);
+    expect(validToken({ ...auth, secret: randomBytes(32).toString("base64") }, t)).toBe(false);
+    expect(validToken(null, t)).toBe(false);
+    expect(validToken(auth, undefined)).toBe(false);
+  });
+  it("reads the token from the cookie or the bearer header", () => {
+    const t = makeToken(auth);
+    expect(authorize(req({ cookie: `a=1; ${COOKIE}=${t}` }), auth)).toBe("cookie");
+    expect(authorize(req({ authorization: `Bearer ${t}` }), auth)).toBe("bearer");
+    expect(authorize(req({ cookie: `x${COOKIE}=${t}` }), auth)).toBe(null);
+    expect(authorize(req({}), auth)).toBe(null);
+  });
+  it("only trusts its own origin", () => {
+    expect(sameOrigin(req({ origin: "http://pi", host: "pi" }))).toBe(true);
+    expect(sameOrigin(req({ origin: "http://evil.example", host: "pi" }))).toBe(false);
+    expect(sameOrigin(req({ host: "pi" }))).toBe(false);
+  });
+  it("locks after five wrong passwords and unlocks later", () => {
+    for (let i = 0; i < 5; i++) failed(1000);
+    expect(locked(2000)).toBe(true);
+    expect(locked(1000 + 300_001)).toBe(false);
+  });
+});

@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+/* Tokens: keep in step with DESIGN.md and mobile/lib/theme.dart */
+@theme {
+  --color-ground: #09090b;
+  --color-side: #0c0c0f;
+  --color-panel: #0f0f13;
+  --color-raised: #1b1b22;
+  --color-line: #23232b;
+  --color-edge: #34343e;
+  --color-ink: #f4f4f6;
+  --color-muted: #9a9aa6;
+  --color-accent: #8b8cf6;
+  --color-warm: #f9a53f;
+  --color-teal: #4fd6cf;
+  --color-ok: #4ade80;
+  --color-ok-bg: #0f2a1b;
+  --color-bad: #fb8a8a;
+  --color-bad-bg: #2c1517;
+  --font-sans: var(--font-inter-tight), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+button:not(:disabled), a { cursor: pointer; }
+button:not(:disabled):hover, nav a:hover { filter: brightness(1.35); }
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+:focus-visible { outline: 2px solid #b9baff; outline-offset: 2px; }

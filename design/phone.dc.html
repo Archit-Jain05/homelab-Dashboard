@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Homelab phone app</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#b9baff}a:hover{color:#e0e0ff}
+button:hover{filter:brightness(1.35)}
+button:focus-visible{outline:2px solid #b9baff;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: radial-gradient(420px 300px at 8% -4%, rgba(150,150,215,0.30), rgba(60,60,90,0.08) 55%, rgba(9,9,11,0) 100%), #09090b; color: #f4f4f6; font-family: 'Inter Tight', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-size: 14px; line-height: 1.4">
+
+<header style="padding: 34px 20px 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between"><div style="font-weight: 600">homelab</div><div style="color: #9a9aa6; font-size: 12px">Welcome back, Archit</div></div>
+<div style="display: flex; align-items: center; gap: 8px; color: #9a9aa6; font-size: 12px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{ dot }}"></span>{{ status }}</div>
+<h1 style="margin: 0; font-size: 30px; line-height: 1.1; font-weight: 600; color: #a9a9b6">{{ lead }} <span style="color: #ffffff">{{ strong }}</span></h1>
+</header>
+
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 16px; display: flex; flex-direction: column; gap: 14px">
+
+<sc-if value="{{ isHealth }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<section aria-label="Memory" style="flex: none; border: 1px solid #23232b; border-radius: 20px; background: linear-gradient(165deg, #17171d, #0e0e11 60%); overflow: hidden">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 18px 18px 0">
+<div style="position: relative; padding-left: 14px"><span aria-hidden="true" style="position: absolute; left: 0; top: 4px; width: 2px; height: 42px; background: #8b8cf6"></span><div style="color: #9a9aa6; font-size: 12px">Memory free</div><div style="font-size: 32px; line-height: 1.2; font-weight: 600">{{ freeText }}</div></div>
+<span style="margin-bottom: 8px; padding: 3px 10px; border-radius: 20px; background: {{ memBg }}; color: {{ memFg }}; font-size: 12px">{{ memPill }}</span>
+</div>
+<svg viewBox="0 0 300 70" preserveAspectRatio="none" style="display: block; width: 100%; height: 70px; margin-top: 8px" aria-hidden="true"><path d="M0 54 L30 50 L60 56 L90 40 L120 44 L150 32 L180 38 L210 14 L240 30 L270 24 L300 28 L300 70 L0 70z" fill="#8b8cf6" fill-opacity="0.14"></path><path d="M0 54 L30 50 L60 56 L90 40 L120 44 L150 32 L180 38 L210 14 L240 30 L270 24 L300 28" fill="none" stroke="#8b8cf6" stroke-width="1.6" vector-effect="non-scaling-stroke"></path></svg>
+</section>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<div style="border: 1px solid #23232b; border-radius: 16px; background: #101014; padding: 14px"><div style="color: #9a9aa6; font-size: 12px">Temperature</div><div style="font-size: 24px; font-weight: 600">38 °C</div><div style="color: #4ade80; font-size: 12px">Cool</div></div>
+<div style="border: 1px solid #23232b; border-radius: 16px; background: #101014; padding: 14px"><div style="color: #9a9aa6; font-size: 12px">Storage used</div><div style="font-size: 24px; font-weight: 600">5%</div><div style="color: #4ade80; font-size: 12px">No disk errors</div></div>
+</div>
+<div style="border: 1px solid #23232b; border-radius: 16px; background: #101014; padding: 14px"><div style="color: #f9a53f">Disk lost power or its USB link</div><div style="color: #9a9aa6; font-size: 12px">28 Nov, 21:53</div></div>
+<button type="button" onClick="{{ backup }}" style="min-height: 52px; flex: none; border: 0; border-radius: 14px; background: #f4f4f6; color: #09090b; font: inherit; font-weight: 600">{{ backupLabel }}</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; border: 1px solid #23232b; border-radius: 18px; background: #101014; padding: 0 16px; display: flex; flex-direction: column">
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #1f1f27">
+<span aria-hidden="true" style="display: flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; background: #22222b">{{ r.initial }}</span>
+<div style="flex: 1; min-width: 0"><div style="font-weight: 500">{{ r.name }}</div><div style="font-size: 12px; color: {{ r.color }}">{{ r.state }}</div></div>
+<button type="button" onClick="{{ r.act }}" aria-label="{{ r.aria }}" style="min-height: 46px; min-width: 84px; border: 1px solid #34343e; border-radius: 12px; background: #1b1b22; color: #f4f4f6; font: inherit">{{ r.action }}</button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<button type="button" style="min-height: 72px; border: 1px solid #2a2a33; border-radius: 18px; background: linear-gradient(165deg, #17171d, #0e0e11); color: #f4f4f6; font: inherit; font-size: 16px; font-weight: 500">Open Immich</button>
+<button type="button" style="min-height: 72px; border: 1px solid #2a2a33; border-radius: 18px; background: linear-gradient(165deg, #17171d, #0e0e11); color: #f4f4f6; font: inherit; font-size: 16px; font-weight: 500">Open Nextcloud</button>
+<button type="button" style="min-height: 72px; border: 1px solid #2a2a33; border-radius: 18px; background: linear-gradient(165deg, #17171d, #0e0e11); color: #f4f4f6; font: inherit; font-size: 16px; font-weight: 500">Open n8n</button>
+</div>
+</sc-if>
+</main>
+
+<nav aria-label="Sections" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 10px 12px 18px; border-top: 1px solid #1d1d23; background: #0c0c0f">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+<button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="min-height: 52px; border: 1px solid {{ t.border }}; border-radius: 14px; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-weight: 500">{{ t.label }}</button>
+</sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { tab: 'Health', on: { 'developer-profile': true }, money: false, backed: false };
+  renderVals() {
+    const TOTAL = 3777, tab = this.state.tab, on = this.state.on, money = this.state.money;
+    const names = ['developer-profile', 'web-shop', 'retail-app', 'demo-app', 'cli-tool'];
+    const claude = names.filter((n) => on[n]).length * 150;
+    const free = TOTAL - (880 + 330 + 220 + 620 + (money ? 40 : 0) + claude);
+    const size = (mb) => mb >= 1000 ? (mb / 1024).toFixed(1) + ' GB' : mb + ' MB';
+    const low = free < 900;
+    const row = (name, up, upText, upAction, act) => ({ name, initial: name.charAt(0).toUpperCase(), state: up ? upText : 'Stopped', color: up ? '#4ade80' : '#9a9aa6', action: up ? upAction : 'Start', aria: (up ? upAction : 'Start') + ' ' + name, act });
+    const none = () => {};
+    const mm = row('MoneyMind', money, 'Running, 40 MB', 'Restart', () => this.setState({ money: true }));
+    if (!money) mm.color = '#fb8a8a';
+    const apps = [row('Immich', true, 'Running, 880 MB', 'Restart', none), row('Nextcloud', true, 'Running, 220 MB', 'Restart', none), row('n8n', true, 'Running, 330 MB', 'Restart', none), row('Tailscale', true, 'Running, 35 MB', 'Restart', none), mm];
+    const sessions = names.map((n) => row(n, !!on[n], 'Running, about 150 MB', 'Stop', () => this.setState({ on: Object.assign({}, this.state.on, { [n]: !this.state.on[n] }) })));
+    const tabs = ['Health', 'Apps', 'Sessions', 'Home'].map((l) => ({ label: l, on: l === tab ? 'true' : 'false', bg: l === tab ? '#1d1d25' : 'transparent', border: l === tab ? '#3a3a46' : 'transparent', fg: l === tab ? '#ffffff' : '#9a9aa6', pick: () => this.setState({ tab: l }) }));
+    const titles = { Health: ['Live server', 'status'], Apps: ['App', 'overview'], Sessions: [size(free) + ' free for', 'sessions'], Home: ['Open', 'an app'] };
+    return {
+      tabs, lead: titles[tab][0], strong: titles[tab][1],
+      status: money ? 'All apps are running' : 'MoneyMind is stopped', dot: money ? '#4ade80' : '#f9a53f',
+      isHealth: tab === 'Health', isList: tab === 'Apps' || tab === 'Sessions', isHome: tab === 'Home',
+      rows: tab === 'Sessions' ? sessions : apps,
+      freeText: size(free),
+      memPill: low ? 'Low' : 'Room for more', memBg: low ? '#2c1517' : '#0f2a1b', memFg: low ? '#fb8a8a' : '#4ade80',
+      backup: () => this.setState({ backed: true }),
+      backupLabel: this.state.backed ? 'Backup done' : 'Run backup'
+    };
+  }
+}
+</script>
+</body>
+</html>

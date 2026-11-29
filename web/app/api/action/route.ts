@@ -1,0 +1,18 @@
+import { authorize, sameOrigin } from "@/lib/server/auth";
+import { helper } from "@/lib/server/helper";
+
+const ACTIONS = ["app.start", "app.stop", "app.restart", "app.logs", "session.start", "session.stop", "backup.run"];
+
+export async function POST(req: Request) {
+  const who = authorize(req);
+  if (!who) return Response.json({ error: "Log in first" }, { status: 401 });
+  if (who === "cookie" && !sameOrigin(req)) return Response.json({ error: "Refused: request from another site" }, { status: 403 });
+  const body = req.headers.get("content-type")?.startsWith("application/json") ? await req.json().catch(() => null) : null;
+  if (!body || !ACTIONS.includes(body.action) || (body.target !== undefined && typeof body.target !== "string"))
+    return Response.json({ error: "Unknown action" }, { status: 400 });
+  try {
+    return Response.json((await helper(body.action, body.target)) ?? {});
+  } catch (e) {
+    return Response.json({ error: (e as Error).message }, { status: 502 });
+  }
+}

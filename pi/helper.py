@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""homelab-dash helper: the only part of the dashboard that runs as root.
+
+Listens on a unix socket and answers ONE JSON line per connection: {"action": ..., "target": ...}.
+Only the actions in handle() exist, targets must be names it discovered itself, and nothing is passed to a shell.
+Standard library only.
+"""
+import collections, glob, grp, json, os, re, shutil, socket, socketserver, subprocess, threading, time
+
+SOCKET = os.environ.get("HELPER_SOCKET", "/run/homelab-dash/helper.sock")
+GROUP = "homelab-dash"
+REPOS = "/home/archit/repos"
+SESSION_USER, SESSION_UID = "archit", 1000
+NAMES = {"big-bear-immich": "Immich", "big-bear-nextcloud": "Nextcloud", "n8n": "n8n", "tailscale": "Tailscale", "moneymind": "MoneyMind"}
+LINK_PORTS = {"big-bear-immich": 2283, "big-bear-nextcloud": 7580, "n8n": 5678}
+PROTECTED = {"tailscale"}  # stopping or restarting it would cut off the dashboard itself
+history = collections.deque(maxlen=60)  # one reading a minute, memory only (no disk writes)
+
+
+def run(cmd, timeout=120):
+    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
+    return p.returncode, p.stdout, p.stderr
+
+
+def read(path, default=""):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def meminfo(text):
+    return {k: int(v.split()[0]) // 1024 for k, v in (l.split(":", 1) for l in text.splitlines() if ":" in l)}
+
+
+def container_mb(cid):
+    base = f"/sys/fs/cgroup/system.slice/docker-{cid}.scope"
+    cur = int(read(f"{base}/memory.current", "0") or 0)
+    inactive = next((int(l.split()[1]) for l in read(f"{base}/memory.stat").splitlines() if l.startswith("inactive_file ")), 0)
+    return max(0, cur - inactive) // 1048576
+
+
+def group_apps(inspected, mem=container_mb):
+    """Containers -> one app per compose project."""
+    groups = {}
+    for c in inspected:
+        project = (c["Config"].get("Labels") or {}).get("com.docker.compose.project") or c["Name"].lstrip("/")
+        groups.setdefault(project, []).append(c)
+    apps = []
+    for project, cs in groups.items():
+        states = [c["State"] for c in cs]
+        running = sum(s["Status"] == "running" for s in states)
+        sick = any(s["Status"] == "restarting" or (s.get("Health") or {}).get("Status") == "unhealthy" for s in states)
+        state = "unhealthy" if sick or 0 < running < len(cs) else "running" if running else "stopped"
+        apps.append({"id": project, "name": NAMES.get(project, project), "state": state, "running": running > 0,
+                     "memMb": sum(mem(c["Id"]) for c in cs if c["State"]["Status"] == "running"),
+                     "port": LINK_PORTS.get(project), "protected": project in PROTECTED})
+    order = list(NAMES)
+    return sorted(apps, key=lambda a: (order.index(a["id"]) if a["id"] in order else 99, a["id"]))
+
+
+def containers():
+    ids = run(["docker", "ps", "-aq"])[1].split()
+    return json.loads(run(["docker", "inspect", *ids])[1]) if ids else []
+
+
+def repos():
+    try:
+        return sorted(d for d in os.listdir(REPOS) if os.path.isdir(f"{REPOS}/{d}/.git"))
+    except OSError:
+        return []
+
+
+def user_systemctl(*args):
+    return run(["runuser", "-u", SESSION_USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{SESSION_UID}", "systemctl", "--user", *args])
+
+
+def sessions():
+    names = repos()
+    if not names:
+        return []
+    out = user_systemctl("show", *[f"claude-rc@{n}" for n in names], "-p", "ActiveState", "-p", "MemoryCurrent")[1]
+    result = []
+    for name, block in zip(names, out.strip().split("\n\n")):
+        kv = dict(l.split("=", 1) for l in block.splitlines() if "=" in l)
+        mb = int(kv["MemoryCurrent"]) // 1048576 if kv.get("MemoryCurrent", "").isdigit() else 0
+        running = kv.get("ActiveState") in ("active", "activating", "reloading")
+        result.append({"name": name, "running": running, "starting": kv.get("ActiveState") == "activating", "memMb": mb if running else 0})
+    return result
+
+
+def alert_text(stamp):
+    """'/var/lib/pi-disk-trend/sent.disk-Power_Cycle_Count' -> ('Disk trend: disk Power Cycle Count', True)"""
+    source = os.path.basename(os.path.dirname(stamp)).removeprefix("pi-").replace("-", " ")
+    kind = os.path.basename(stamp).removeprefix("sent.").replace("_", " ").replace("-", " ")
+    attention = not re.search(r"\b(recovered|fixed|ok|updated|resume|trust)\b", kind)
+    return f"{source.capitalize()}: {kind}", attention
+
+
+def alerts(pattern="/var/lib/pi-*/sent.*", now=None):
+    now = now or time.time()
+    found = []
+    for f in glob.glob(pattern):
+        t = read(f).replace("\0", "").strip()
+        if t.isdigit() and now - int(t) < 14 * 86400:
+            text, attention = alert_text(f)
+            found.append({"text": text, "at": int(t), "attention": attention})
+    return sorted(found, key=lambda a: -a["at"])[:8]
+
+
+def backup():
+    lines = read("/DATA/backups/last.txt").splitlines()
+    failed = [l for l in lines if l.startswith("FAILED") and l.removeprefix("FAILED").strip()]
+    at = os.path.getmtime("/DATA/backups/last.txt") if lines else None
+    running = run(["systemctl", "is-active", "pi-backup"])[1].strip() in ("activating", "active")
+    return {"at": int(at) if at else None, "ok": bool(lines) and not failed, "running": running}
+
+
+def temperature():
+    return int(read("/sys/class/thermal/thermal_zone0/temp", "0") or 0) // 1000
+
+
+def reading():
+    m = meminfo(read("/proc/meminfo"))
+    d = shutil.disk_usage("/")
+    return {"freeMb": m.get("MemAvailable", 0), "tempC": temperature(), "diskUsedPct": round(100 * d.used / d.total), "totalMb": m.get("MemTotal", 0), "diskGb": round(d.total / 1e9)}
+
+
+def snapshot():
+    r, apps, ses = reading(), group_apps(containers()), sessions()
+    used = r["totalMb"] - r["freeMb"]
+    listed = sum(a["memMb"] for a in apps) + sum(s["memMb"] for s in ses)
+    errors = len(re.findall(r"I/O error|EXT4-fs error|usb [0-9.-]+: reset", run(["dmesg"])[1]))
+    trend = list(history) or [r]
+    return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"],
+            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "alerts": alerts(),
+            "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend]}}
+
+
+cache = {"at": 0.0, "data": None}
+cache_lock = threading.Lock()
+
+
+def cached_snapshot():
+    with cache_lock:  # several screens polling must not multiply the docker calls
+        if time.time() - cache["at"] > 4:
+            cache.update(data=snapshot(), at=time.time())
+        return cache["data"]
+
+
+def handle(action, target=None, runner=run):
+    if action == "snapshot":
+        return cached_snapshot()
+    if action in ("app.start", "app.stop", "app.restart", "app.logs"):
+        found = {(c["Config"].get("Labels") or {}).get("com.docker.compose.project") for c in containers()}
+        if not isinstance(target, str) or target not in found:
+            raise ValueError("unknown app")
+        verb = action.split(".")[1]
+        if verb == "logs":
+            code, out, err = runner(["docker", "compose", "-p", target, "logs", "--tail", "60", "--no-color"], 60)
+            return {"logs": (out + err)[-40000:]}
+        if target in PROTECTED and verb != "start":
+            raise ValueError("this app keeps the dashboard reachable and cannot be stopped from here")
+        code, out, err = runner(["docker", "compose", "-p", target, verb], 300)
+    elif action in ("session.start", "session.stop"):
+        if target not in repos():
+            raise ValueError("unknown project")
+        code, out, err = user_systemctl(action.split(".")[1], f"claude-rc@{target}")
+    elif action == "backup.run":
+        code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
+    else:
+        raise ValueError("unknown action")
+    cache["at"] = 0.0
+    if code:
+        raise RuntimeError((err or out).strip()[-300:] or f"exit {code}")
+    return {}
+
+
+class Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        try:
+            req = json.loads(self.rfile.readline(4096))
+            reply = {"ok": True, "data": handle(req.get("action"), req.get("target"))}
+            if req.get("action") not in ("snapshot", "app.logs"):
+                print(f"action {req.get('action')} {req.get('target') or ''} ok", flush=True)
+        except Exception as e:  # report to the caller, keep serving
+            reply = {"ok": False, "error": str(e)[:300]}
+            print(f"request failed: {e}", flush=True)
+        self.wfile.write(json.dumps(reply).encode() + b"\n")
+
+
+def sampler():
+    while True:
+        try:
+            history.append(reading())
+        except Exception as e:
+            print(f"sampler: {e}", flush=True)
+        time.sleep(60)
+
+
+def main():
+    class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+
+    if os.path.exists(SOCKET):
+        os.unlink(SOCKET)
+    os.umask(0o117)
+    with Server(SOCKET, Handler) as server:
+        os.chown(SOCKET, 0, grp.getgrnam(GROUP).gr_gid)
+        os.chown(os.path.dirname(SOCKET), 0, grp.getgrnam(GROUP).gr_gid)
+        os.chmod(SOCKET, 0o660)
+        threading.Thread(target=sampler, daemon=True).start()
+        print(f"listening on {SOCKET}", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
