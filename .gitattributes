@@ -1,0 +1,4 @@
+# scripts run on Linux and in Git Bash: always LF
+*.sh text eol=lf
+pi/homelab-dash text eol=lf
+pi/*.py text eol=lf
