@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, Bot, Box, Folder, LayoutGrid, LoaderCircle, LogOut, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { useHomelab } from "./Data";
+import { NoticeBell, NoticeDrawer, useNotices } from "./Notifications";
 import { Dot, headline } from "./ui";
 
 type Item = { label: string; href: string; icon: LucideIcon; badge?: number; warn?: boolean };
@@ -19,6 +20,7 @@ export default function Frame({ children }: { children: ReactNode }) {
   const list = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const notes = useNotices();
 
   const down = data ? data.apps.filter((a) => a.state !== "running").length : 0;
   const attention = data ? data.alerts.filter((a) => a.attention).length : 0;
@@ -64,7 +66,9 @@ export default function Frame({ children }: { children: ReactNode }) {
         <Server size={18} strokeWidth={1.7} className="text-accent" aria-hidden />
         <span className="font-semibold">homelab</span>
         {light}
-        <button type="button" onClick={out} disabled={leaving} className="btn btn-icon ml-auto" aria-label="Log out" title="Log out">
+        <span className="ml-auto" />
+        <NoticeBell n={notes} />
+        <button type="button" onClick={out} disabled={leaving} className="btn btn-icon" aria-label="Log out" title="Log out">
           {leaving ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <LogOut size={16} strokeWidth={1.8} aria-hidden />}
         </button>
       </header>
@@ -92,6 +96,7 @@ export default function Frame({ children }: { children: ReactNode }) {
           ))}
         </div>
 
+        <NoticeBell n={notes} className="navlink rail-logout rail-bell relative" label />
         <button type="button" onClick={out} className="navlink rail-logout" disabled={leaving} title="Log out">
           {leaving ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <LogOut size={18} strokeWidth={1.8} aria-hidden />}
           <span className="nav-label">Log out</span>
@@ -109,6 +114,7 @@ export default function Frame({ children }: { children: ReactNode }) {
         )}
         {children}
       </main>
+      <NoticeDrawer n={notes} />
     </div>
   );
 }

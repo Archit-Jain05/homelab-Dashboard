@@ -32,7 +32,7 @@ import { CRITICAL, hostOf, loadPct, rate } from "@/lib/format";
 import { groupPortals } from "@/lib/portals";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
-import { appTone, Control, Dot, headline, Spark, stateWord, Ticker, Tile, TONE_TEXT, type Tone } from "@/components/panel/ui";
+import { appTone, Control, Dot, Spark, stateWord, Ticker, Tile, TONE_TEXT, type Tone } from "@/components/panel/ui";
 
 const LINE: Record<Tone, string> = { ok: "var(--color-accent)", idle: "var(--color-accent)", warn: "var(--color-warn)", bad: "var(--color-bad)" };
 
@@ -59,11 +59,8 @@ function Home() {
   const [menu, setMenu] = useState(""); // the app tile whose actions are open
   const d = data!;
   const mem = memory(d);
-  const status = headline(d, error);
   const colour = new Map(mem.segments.map((s) => [s.id, s.color])); // an app keeps its colour by its place in id order
   const up = d.apps.filter((a) => a.state === "running").length;
-  const sessionsUp = d.sessions.filter((s) => s.running).length;
-  const stopped = d.apps.filter((a) => a.state === "stopped");
   const backingUp = d.backup.running || busy === "backup.run ";
   const trend = live.length > 2 ? live : d.trends.memory;
   const [free, unit] = size(mem.freeMb).split(" ");
@@ -88,41 +85,8 @@ function Home() {
 
   return (
     <div className="page">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="status-title flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="flex min-w-0 items-center gap-3">
-              <Dot tone={status.tone} pulse={!!error} />
-              <span role="status">
-                <Ticker value={status.text} />
-              </span>
-            </span>
-            {!error && stopped.length > 0 && stopped.length <= 2 && (
-              <span className="flex gap-2 text-sm font-normal tracking-normal">
-                {stopped.map((a) => (
-                  <button key={a.id} type="button" disabled={!!busy} onClick={() => act("app.start", a.id)} className="btn">
-                    {busy === `app.start ${a.id}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : <Play size={14} strokeWidth={1.8} aria-hidden />}
-                    {stopped.length > 1 ? `Start ${a.name}` : "Start it"}
-                  </button>
-                ))}
-              </span>
-            )}
-          </h1>
-          <p className="pl-5 text-muted">
-            {error
-              ? `${error}. Retrying every 5 seconds.`
-              : status.list.length > 2
-                ? status.list.map((t) => t[0].toUpperCase() + t.slice(1)).join(" · ")
-                : `${up} of ${d.apps.length} apps up · ${sessionsUp} Claude ${sessionsUp === 1 ? "session" : "sessions"} running`}
-          </p>
-        </div>
-        <p className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-muted max-sm:hidden">
-          <span aria-hidden className={`size-1.5 rounded-full ${error ? "bg-warn" : "bg-ok"}`} />
-          <span className="text-ink">{error ? "Offline" : "Live"}</span>
-          {d.host && <span className="font-mono">{d.host.name}</span>}
-          {d.uptimeS !== undefined && <span>up {uptime(d.uptimeS)}</span>}
-        </p>
-      </header>
+      {/* What needs a look now lives in the notification drawer (the bell), not a headline. */}
+      <h1 className="sr-only">Overview{error ? `: ${error}. Showing the last reading.` : ""}</h1>
 
       <div className="cols">
         <Tile title="Memory free" i={at()} className="w2 t2" extra={<span className="caption ml-auto font-mono">of {size(d.totalMb)}</span>}>
