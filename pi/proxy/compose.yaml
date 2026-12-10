@@ -1,0 +1,14 @@
+# The homelab proxy (nginx.conf). Host network, so it reaches the apps on localhost and the dashboard on the Tailscale
+# address; it listens on 127.0.0.1:8088 only.
+services:
+  proxy:
+    image: nginx:stable-alpine
+    container_name: homelab-proxy
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "2" }
