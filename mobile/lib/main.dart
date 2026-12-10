@@ -432,7 +432,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   Future<void> _open(App app) async {
-    final url = widget.api.server.replace(scheme: 'http', port: app.port, path: '/');
+    // its public address when it has one, else the port on the Pi (Tailscale)
+    final url = app.url != null ? Uri.parse(app.url!) : widget.api.server.replace(scheme: 'http', port: app.port, path: '/');
     if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) _say('No app can open $url');
   }
 
@@ -667,7 +668,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                 _ => _act('app.stop', a.id, 'Stop ${a.name}'),
               },
               itemBuilder: (_) => [
-                if (a.port != null && a.running) const PopupMenuItem(value: 'open', child: _MenuItem(LucideIcons.externalLink, 'Open')),
+                if ((a.url != null || a.port != null) && a.running) const PopupMenuItem(value: 'open', child: _MenuItem(LucideIcons.externalLink, 'Open')),
                 const PopupMenuItem(value: 'logs', child: _MenuItem(LucideIcons.scrollText, 'Logs')),
                 if (a.running && !a.protected) const PopupMenuItem(value: 'stop', child: _MenuItem(LucideIcons.circleStop, 'Stop')),
               ],

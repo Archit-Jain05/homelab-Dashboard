@@ -3,7 +3,7 @@
 import net from "node:net";
 
 const now = Math.floor(Date.now() / 1000);
-const app = (id, name, state, memMb, port = null, isProtected = false) => ({ id, name, state, running: state !== "stopped", memMb, port, protected: isProtected });
+const app = (id, name, state, memMb, port = null, isProtected = false) => ({ id, name, state, running: state !== "stopped", memMb, port, url: port ? `https://${name.toLowerCase()}.example.com` : null, protected: isProtected });
 const data = {
   totalMb: 3777, systemMb: 600, tempC: 41, diskUsedPct: 5, diskGb: 984, diskErrors: 0, uptimeS: 45_060,
   backup: { at: now - 3600, ok: true, running: false },

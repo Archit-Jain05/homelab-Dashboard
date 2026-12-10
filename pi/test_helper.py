@@ -27,6 +27,37 @@ class Apps(unittest.TestCase):
         self.assertEqual(state([c("a", "x", "restarting")]), "unhealthy")
 
 
+class Links(unittest.TestCase):
+    CONF = """
+    server { listen 127.0.0.1:8088 default_server; return 444; }
+    server {
+        listen 127.0.0.1:8088;
+        server_name homelab.example.com;
+        location = /api/login { limit_req zone=login burst=4 nodelay; proxy_pass http://100.64.0.9:80; }
+        location / { proxy_pass http://100.64.0.9:80; }
+    }
+    server {
+        listen 127.0.0.1:8088;
+        server_name n8n.example.com;
+        location / { proxy_pass http://127.0.0.1:5678; }
+    }
+    server {
+        listen 127.0.0.1:8088;
+        server_name photos.example.com;
+        location / { proxy_pass http://127.0.0.1:2283; }
+    }
+"""
+
+    def test_public_addresses_come_from_the_proxy(self):
+        links = helper.public_links(self.CONF)
+        self.assertEqual(links, {80: "https://homelab.example.com", 5678: "https://n8n.example.com", 2283: "https://photos.example.com"})
+
+    def test_apps_get_their_address_or_none(self):
+        apps = helper.group_apps([c("a", "n8n"), c("b", "big-bear-nextcloud")], mem=lambda _: 0, links=helper.public_links(self.CONF))
+        self.assertEqual({a["id"]: a["url"] for a in apps}, {"n8n": "https://n8n.example.com", "big-bear-nextcloud": None})
+        self.assertEqual(helper.public_links(""), {})
+
+
 class Actions(unittest.TestCase):
     def setUp(self):
         self.calls = []

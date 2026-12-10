@@ -13,6 +13,7 @@ REPOS = "/home/archit/repos"
 SESSION_USER, SESSION_UID = "archit", 1000
 NAMES = {"big-bear-immich": "Immich", "big-bear-nextcloud": "Nextcloud", "n8n": "n8n", "tailscale": "Tailscale", "moneymind": "MoneyMind"}
 LINK_PORTS = {"big-bear-immich": 2283, "big-bear-nextcloud": 7580, "n8n": 5678}
+PROXY_CONF = "/opt/stacks/proxy/nginx.conf"  # the public addresses (pi/proxy), when the proxy is installed
 PROTECTED = {"tailscale"}  # stopping or restarting it would cut off the dashboard itself
 history = collections.deque(maxlen=60)  # one reading a minute, memory only (no disk writes)
 
@@ -41,13 +42,30 @@ def container_mb(cid):
     return max(0, cur - inactive) // 1048576
 
 
-def group_apps(inspected, mem=container_mb):
+def public_links(text=None):
+    """Port on the Pi -> its public https address, read from the proxy's server blocks (each one's server_name and the
+    port it proxies to). Empty when there is no proxy, so the Open buttons fall back to the Tailscale ports."""
+    text = read(PROXY_CONF) if text is None else text
+    links, name = {}, None
+    for line in text.splitlines():
+        if re.match(r"\s*server\s*\{", line):
+            name = None
+        m = re.match(r"\s*server_name\s+([a-z0-9][a-z0-9.-]*\.[a-z]{2,})\s*;", line)
+        if m:
+            name = m.group(1)
+        m = re.search(r"proxy_pass\s+http://[0-9.]+:([0-9]+)", line)
+        if m and name:
+            links.setdefault(int(m.group(1)), f"https://{name}")
+    return links
+
+
+def group_apps(inspected, mem=container_mb, links=None):
     """Containers -> one app per compose project."""
     groups = {}
     for c in inspected:
         project = (c["Config"].get("Labels") or {}).get("com.docker.compose.project") or c["Name"].lstrip("/")
         groups.setdefault(project, []).append(c)
-    apps = []
+    apps, links = [], public_links() if links is None else links
     for project, cs in groups.items():
         states = [c["State"] for c in cs]
         running = sum(s["Status"] == "running" for s in states)
@@ -55,7 +73,7 @@ def group_apps(inspected, mem=container_mb):
         state = "unhealthy" if sick or 0 < running < len(cs) else "running" if running else "stopped"
         apps.append({"id": project, "name": NAMES.get(project, project), "state": state, "running": running > 0,
                      "memMb": sum(mem(c["Id"]) for c in cs if c["State"]["Status"] == "running"),
-                     "port": LINK_PORTS.get(project), "protected": project in PROTECTED})
+                     "port": LINK_PORTS.get(project), "url": links.get(LINK_PORTS.get(project)), "protected": project in PROTECTED})
     order = list(NAMES)
     return sorted(apps, key=lambda a: (order.index(a["id"]) if a["id"] in order else 99, a["id"]))
 

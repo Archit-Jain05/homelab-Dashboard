@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 Map<String, dynamic> app(String id, String state, int mb, {bool protected = false}) =>
-    {'id': id, 'name': id, 'state': state, 'running': state != 'stopped', 'memMb': mb, 'port': null, 'protected': protected};
+    {'id': id, 'name': id, 'state': state, 'running': state != 'stopped', 'memMb': mb, 'port': 5678, 'url': id == 'n8n' ? 'https://n8n.example.test' : null, 'protected': protected};
 
 Map<String, dynamic> snapshot() => {
       'totalMb': 3777, 'systemMb': 600, 'tempC': 40, 'diskUsedPct': 5, 'diskGb': 984, 'diskErrors': 0,
@@ -25,6 +25,8 @@ void main() {
     expect(s.freeMb, 3777 - 600 - 300);
     expect(s.status, 'money is stopped');
     expect(s.claudeHi!.at, '08:00');
+    expect(s.apps.first.url, 'https://n8n.example.test');
+    expect(s.apps.last.url, isNull);
     expect(s.claudeHi!.lastText, '2/2');
     expect(size(1727), '1.7 GB');
     final now = DateTime.fromMillisecondsSinceEpoch(1800000000 * 1000);
@@ -39,6 +41,9 @@ void main() {
     expect(serverUri('100.64.0.1').toString(), 'http://100.64.0.1');
     expect(serverUri(' homelab:8787/x ').toString(), 'http://homelab:8787');
     expect(serverUri('https://pi.example.test').toString(), 'https://pi.example.test');
+    expect(serverUri('homelab.example.com').toString(), 'https://homelab.example.com');
+    expect(serverUri('homelab.tail1234.ts.net').toString(), 'http://homelab.tail1234.ts.net');
+    expect(serverUri('100.64.0.1:8088').toString(), 'http://100.64.0.1:8088');
     expect(serverUri(''), isNull);
     expect(serverUri('ftp://x'), isNull);
   });

@@ -1,5 +1,5 @@
 // What /api/snapshot returns (built by pi/helper.py). mobile/lib/homelab.dart mirrors it.
-export type App = { id: string; name: string; state: "running" | "stopped" | "unhealthy"; running: boolean; memMb: number; port: number | null; protected: boolean };
+export type App = { id: string; name: string; state: "running" | "stopped" | "unhealthy"; running: boolean; memMb: number; port: number | null; url?: string | null; protected: boolean }; // url: its public address (the Pi's proxy), if any
 export type Session = { name: string; running: boolean; starting: boolean; memMb: number };
 export type Alert = { text: string; at: number; attention: boolean };
 /** The Claude "hi" sender: the daily time (or null), the last run (unix time, all accounts answered, "said/accounts"), running now. */

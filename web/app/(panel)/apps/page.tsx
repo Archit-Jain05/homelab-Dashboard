@@ -66,8 +66,9 @@ function Apps() {
                 <span className={`w-20 text-xs ${a.state === "running" ? "text-muted" : a.state === "unhealthy" ? "text-warm" : "text-bad"}`}>{stateWord(a.state)}</span>
                 <span className="hidden w-16 text-right text-xs text-muted tabular-nums sm:inline">{a.running ? size(a.memMb) : ""}</span>
                 <span className="actions">
-                  {a.port && host && (
-                    <a href={`http://${host}:${a.port}`} target="_blank" rel="noreferrer" className="btn btn-icon" aria-label={`Open ${a.name}`} title={`Open ${a.name}`}>
+                  {a.running && (a.url || (a.port && host)) && (
+                    // its public address when it has one, else the port on the Pi (Tailscale)
+                    <a href={a.url ?? `http://${host}:${a.port}`} target="_blank" rel="noreferrer" className="btn btn-icon" aria-label={`Open ${a.name}`} title={`Open ${a.name}${a.url ? ` (${a.url.replace("https://", "")})` : ""}`}>
                       <ExternalLink size={14} strokeWidth={1.8} aria-hidden />
                     </a>
                   )}

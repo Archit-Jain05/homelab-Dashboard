@@ -13,11 +13,13 @@ class App {
         running = j['running'],
         memMb = j['memMb'],
         port = j['port'],
+        url = j['url'],
         protected = j['protected'];
   final String id, name, state;
   final bool running, protected;
   final int memMb;
   final int? port;
+  final String? url; // its public address (the Pi's proxy), if any
 }
 
 class Session {
@@ -106,11 +108,17 @@ String ago(int? unix, {DateTime? now}) {
   return '${s ~/ 86400} days ago';
 }
 
-/// What the user typed -> the server's address. Accepts "100.x.y.z", "homelab:8080" or a full http(s) URL.
+/// What the user typed -> the server's address. Accepts "100.x.y.z", "homelab:8080", "homelab.example.com" or a full
+/// http(s) URL. Without a scheme, an internet name (with a dot, not a Tailscale *.ts.net name) means https: the public
+/// address goes through Cloudflare, which only keeps the sign-in through https. Addresses and Tailscale names mean http.
 Uri? serverUri(String typed) {
   var text = typed.trim();
   if (text.isEmpty) return null;
-  if (!text.contains('://')) text = 'http://$text';
+  if (!text.contains('://')) {
+    final host = text.split(RegExp(r'[:/]')).first.toLowerCase();
+    final internet = RegExp(r'[a-z]').hasMatch(host) && host.contains('.') && !host.endsWith('.ts.net');
+    text = '${internet ? 'https' : 'http'}://$text';
+  }
   final uri = Uri.tryParse(text);
   if (uri == null || uri.host.isEmpty || !['http', 'https'].contains(uri.scheme)) return null;
   return Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null);
