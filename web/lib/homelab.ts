@@ -17,14 +17,21 @@ export type Snapshot = {
   sessions: Session[];
   alerts: Alert[];
   claudeHi?: ClaudeHi; // older helpers leave it out
-  trends: { memory: number[]; temp: number[]; disk: number[] }; // one reading a minute, oldest first
+  host?: Host; // older helpers leave out host, services and net
+  services?: Service[];
+  net?: { rxBps: number; txBps: number }; // bytes a second over the LAN/Wi-Fi, now
+  portals?: Portal[]; // added by the web server (lib/portals.ts), not the helper
+  trends: { memory: number[]; temp: number[]; disk: number[]; load?: number[]; rx?: number[]; tx?: number[] }; // one reading a minute, oldest first
 };
+export type Host = { name: string; kernel: string; os: string; model: string; cpus: number; load: [number, number, number] };
+export type Service = { name: string; active: boolean }; // a systemd unit on the Pi (cloudflared, docker, ssh, smbd)
+export type Portal = { id: string; name: string; url: string; group: string }; // a management site (Cloudflare, Vercel, ...)
 
 export const LOW_MEMORY_MB = 900;
 /** App series colours (DESIGN.md). An app keeps its colour: it is picked by the app's place in the id order, not by size. */
-const COLORS = ["#8b8cf6", "#4fd6cf", "#d58cf0", "#5ab8ff"];
-const SYSTEM = "#6c6c7c";
-const SESSIONS = "#f9a53f";
+const COLORS = ["#33dbf5", "#7b8cff", "#c08bff", "#9fb3c8"];
+const SYSTEM = "#55555c";
+const SESSIONS = "#d7c49e";
 
 export type Segment = { id: string; name: string; mb: number; color: string };
 

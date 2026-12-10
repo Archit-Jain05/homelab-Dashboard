@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ExternalLink, Play, RotateCw, ScrollText, Search, Square, X } from "lucide-react";
 import { size } from "@/lib/homelab";
+import { hostOf } from "@/lib/format";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
 import { appTone, Control, Dot, stateWord } from "@/components/panel/ui";
@@ -26,11 +27,11 @@ function Apps() {
   const up = d.apps.filter((a) => a.state === "running").length;
 
   return (
-    <div className="page">
+    <div className="page page-narrow">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Apps</h1>
-          <p className="mt-1.5 text-muted">
+          <h1 className="page-title">Apps</h1>
+          <p className="mt-1 text-muted">
             {up} of {d.apps.length} running. Stop and restart ask you to confirm.
           </p>
         </div>
@@ -38,7 +39,7 @@ function Apps() {
           <label className="field">
             <Search size={14} strokeWidth={1.8} aria-hidden />
             <span className="sr-only">Search apps</span>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" className="w-28 bg-transparent text-ink placeholder:text-muted" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" className="w-32 bg-transparent text-ink placeholder:text-muted" />
           </label>
           <div className="segmented" role="group" aria-label="Show">
             {FILTERS.map((f) => (
@@ -50,29 +51,33 @@ function Apps() {
         </div>
       </header>
 
-      <ul className="rows">
+      <ul className="tile rows !gap-0 !py-1.5">
         {apps.map((a) => {
           const open = logs?.id === a.id;
           return (
             <li key={a.id} className="flex flex-col">
-              <div className="row">
+              {/* on a phone the actions take their own line under the name, so the name is never cut to a letter */}
+              <div className="row max-sm:flex-wrap max-sm:gap-y-0">
                 <Dot tone={appTone(a.state)} />
-                <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {a.name}
+                  {(a.url || a.port) && <span className="ml-2 font-mono text-xs font-normal text-muted max-sm:hidden">{a.url ? hostOf(a.url) : `port ${a.port}`}</span>}
+                </span>
                 {a.protected && (
                   <span className="hidden text-xs text-muted sm:inline" title="Stopping it would cut off this dashboard">
                     Always on
                   </span>
                 )}
-                <span className={`w-20 text-xs ${a.state === "running" ? "text-muted" : a.state === "unhealthy" ? "text-warm" : "text-bad"}`}>{stateWord(a.state)}</span>
-                <span className="hidden w-16 text-right text-xs text-muted tabular-nums sm:inline">{a.running ? size(a.memMb) : ""}</span>
-                <span className="actions">
+                <span className={`w-20 text-xs max-sm:w-auto ${a.state === "running" ? "text-muted" : a.state === "unhealthy" ? "text-warn" : "text-bad"}`}>{stateWord(a.state)}</span>
+                <span className="hidden w-16 text-right font-mono text-xs text-muted sm:inline">{a.running ? size(a.memMb) : ""}</span>
+                <span className="actions max-sm:-mt-1 max-sm:w-auto max-sm:basis-full">
                   {a.running && (a.url || (a.port && host)) && (
                     // its public address when it has one, else the port on the Pi (Tailscale)
                     <a href={a.url ?? `http://${host}:${a.port}`} target="_blank" rel="noreferrer" className="btn btn-icon" aria-label={`Open ${a.name}`} title={`Open ${a.name}${a.url ? ` (${a.url.replace("https://", "")})` : ""}`}>
                       <ExternalLink size={14} strokeWidth={1.8} aria-hidden />
                     </a>
                   )}
-                  <button type="button" onClick={() => showLogs(open ? null : a)} aria-label={`Logs of ${a.name}`} aria-expanded={open} title={`Logs of ${a.name}`} className={`btn btn-icon ${open ? "!text-ink" : ""}`}>
+                  <button type="button" onClick={() => showLogs(open ? null : a)} aria-label={`Logs of ${a.name}`} aria-expanded={open} title={`Logs of ${a.name}`} className={`btn btn-icon ${open ? "!text-accent" : ""}`}>
                     <ScrollText size={14} strokeWidth={1.8} aria-hidden />
                   </button>
                   {a.state === "stopped" && <Control action="app.start" target={a.id} verb="Start" name={a.name} icon={Play} />}
@@ -81,14 +86,14 @@ function Apps() {
                 </span>
               </div>
               {open && (
-                <section aria-label={`Logs of ${a.name}`} className="reveal mb-3 ml-[18px] rounded-lg bg-panel p-3">
+                <section aria-label={`Logs of ${a.name}`} className="reveal mb-3 ml-[18px] rounded-2xl border border-line bg-ground/60 p-3">
                   <div className="flex items-center justify-between gap-3 pb-2">
                     <h2 className="text-xs text-muted">Last log lines of {a.name}</h2>
                     <button type="button" onClick={() => showLogs(null)} className="btn btn-icon" aria-label="Close logs">
                       <X size={14} aria-hidden />
                     </button>
                   </div>
-                  <pre tabIndex={0} className="max-h-72 overflow-auto text-[11px] leading-relaxed text-muted">
+                  <pre tabIndex={0} className="max-h-72 overflow-auto font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-muted">
                     {logs.text}
                   </pre>
                 </section>

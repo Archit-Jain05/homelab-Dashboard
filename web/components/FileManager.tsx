@@ -102,14 +102,14 @@ function Browser({ onLocked }: { onLocked: () => void }) {
   return (
     <div className="mx-auto flex w-full max-w-5xl min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 lg:p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1">
+        <div className="segmented">
           {ROOTS.map((r) => (
-            <button key={r.id} type="button" aria-pressed={r.id === at.root} onClick={() => go(r.id, "")} className={`btn ${r.id === at.root ? "!border-[#4a4b99] !bg-[#202044]" : "text-muted"}`}>
+            <button key={r.id} type="button" aria-pressed={r.id === at.root} onClick={() => go(r.id, "")}>
               {r.label}
             </button>
           ))}
         </div>
-        <label className="mr-auto flex min-h-[30px] cursor-pointer items-center gap-1.5 px-1 text-xs text-muted pointer-coarse:min-h-11">
+        <label className="mr-auto flex min-h-8 cursor-pointer items-center gap-1.5 px-1 text-xs text-muted pointer-coarse:min-h-11">
           <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
           Show hidden files
         </label>
@@ -138,7 +138,7 @@ function Browser({ onLocked }: { onLocked: () => void }) {
         ))}
       </nav>
 
-      {error && <p role="alert" className="reveal rounded-lg border border-bad/30 bg-bad-bg px-3 py-2 text-bad">{error}</p>}
+      {error && <p role="alert" className="reveal rounded-2xl border border-bad/30 bg-bad/10 px-4 py-2 text-bad">{error}</p>}
       {working.startsWith("Uploading") && (
         <p role="status" className="flex items-center gap-2 text-muted">
           <LoaderCircle size={14} className="animate-spin" aria-hidden />
@@ -147,17 +147,17 @@ function Browser({ onLocked }: { onLocked: () => void }) {
       )}
 
       {naming && (
-        <form onSubmit={submitName} className="panel reveal flex flex-wrap items-center gap-2 p-2.5">
+        <form onSubmit={submitName} className="tile reveal !flex-row flex-wrap items-center !gap-2 !p-2.5">
           <label className="flex flex-1 items-center gap-2 text-xs whitespace-nowrap text-muted">
             {naming.item ? `Rename ${naming.item.name} to` : "Folder name"}
-            <input autoFocus required value={naming.value} onChange={(e) => setNaming({ ...naming, value: e.target.value })} onKeyDown={(e) => e.key === "Escape" && setNaming(null)} className="min-h-[30px] min-w-40 flex-1 rounded-lg border border-edge bg-ground px-2.5 text-[13px] text-ink pointer-coarse:min-h-11" />
+            <input autoFocus required value={naming.value} onChange={(e) => setNaming({ ...naming, value: e.target.value })} onKeyDown={(e) => e.key === "Escape" && setNaming(null)} className="input !min-h-9 min-w-40 flex-1" />
           </label>
           <button type="submit" disabled={!!working} className="btn btn-solid">{naming.item ? "Rename" : "Create"}</button>
           <button type="button" onClick={() => setNaming(null)} className="btn">Cancel</button>
         </form>
       )}
 
-      <section aria-label="Files" className="panel overflow-hidden">
+      <section aria-label="Files" className="tile overflow-hidden !gap-0 !p-0">
         {!shown && <p role="status" className="px-3.5 py-3 text-muted">Reading the folder</p>}
         {shown && !shown.length && !error && <p className="px-3.5 py-3 text-muted">{items?.length ? "Only hidden files here." : "This folder is empty."}</p>}
         <ul>
@@ -165,17 +165,17 @@ function Browser({ onLocked }: { onLocked: () => void }) {
             const path = join(at.path, i.name);
             const Icon = i.dir ? Folder : i.link ? Link2 : File;
             return (
-              <li key={i.name} className="flex items-center gap-2.5 border-t border-line px-2.5 py-1 first:border-t-0 hover:bg-white/[0.02]">
+              <li key={i.name} className="flex items-center gap-2.5 border-t border-line px-3 py-1 first:border-t-0 hover:bg-white/[0.025]">
                 <Icon size={15} strokeWidth={1.8} className={`shrink-0 ${i.dir ? "text-accent" : "text-muted"}`} aria-label={i.dir ? "Folder" : i.link ? "Link" : "File"} />
                 {i.dir ? (
-                  <button type="button" onClick={() => go(at.root, path)} className="min-h-[30px] min-w-0 flex-1 cursor-pointer truncate text-left font-medium hover:underline pointer-coarse:min-h-11">
+                  <button type="button" onClick={() => go(at.root, path)} className="min-h-8 min-w-0 flex-1 cursor-pointer truncate text-left font-medium hover:underline pointer-coarse:min-h-11">
                     {i.name}
                   </button>
                 ) : (
                   <span className="min-w-0 flex-1 truncate" title={i.name}>{i.name}</span>
                 )}
-                <span className="w-16 shrink-0 text-right text-xs text-muted max-sm:hidden">{i.dir ? "" : bytes(i.size)}</span>
-                <span className="w-24 shrink-0 text-right text-xs text-muted max-md:hidden">{when(i.at)}</span>
+                <span className="w-16 shrink-0 text-right font-mono text-xs text-muted max-sm:hidden">{i.dir ? "" : bytes(i.size)}</span>
+                <span className="w-28 shrink-0 text-right font-mono text-xs text-muted max-md:hidden">{when(i.at)}</span>
                 <div className="flex shrink-0 gap-1">
                   {!i.dir && (
                     <a href={`/api/shell/file?${query(path)}`} download aria-label={`Download ${i.name}`} title={`Download ${i.name}`} className="btn btn-icon">

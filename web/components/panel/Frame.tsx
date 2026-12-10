@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Box, Folder, LayoutGrid, LoaderCircle, LogOut, Server, SquareTerminal, Bot, X, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Box, Folder, LayoutGrid, LoaderCircle, LogOut, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { useHomelab } from "./Data";
 import { Dot, headline } from "./ui";
 
 type Item = { label: string; href: string; icon: LucideIcon; badge?: number; warn?: boolean };
 
-/** The app frame: a rail on wide screens, a top bar on narrow ones, and the page beside it. One highlight slides to the page you are on. */
+/**
+ * The app frame. The same nav is a tab bar at the bottom on portrait phones, a slim rail of icons on tablets, landscape
+ * phones and short windows, and a rail with names on wide ones (globals.css, "The frame"). One highlight slides to the page you are on.
+ */
 export default function Frame({ children }: { children: ReactNode }) {
   const { data, error, notice, clearNotice, logout } = useHomelab();
   const path = usePathname();
@@ -30,11 +33,11 @@ export default function Frame({ children }: { children: ReactNode }) {
   ];
   const active = items.find((i) => (i.href === "/" ? path === "/" : path.startsWith(i.href)))?.href;
 
-  // Move the highlight under the active link; it slides there because only its position changes.
+  // Move the highlight under the active link; it slides there because only its position changes. Rotating a phone
+  // switches between the tab bar and the rail, which fires resize, so the highlight follows.
   useLayoutEffect(() => {
     const place = () => {
       const el = list.current?.querySelector<HTMLElement>('[aria-current="page"]');
-      el?.scrollIntoView({ block: "nearest", inline: "nearest" });
       setMark(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
     };
     place();
@@ -43,32 +46,44 @@ export default function Frame({ children }: { children: ReactNode }) {
   }, [active]);
 
   const status = data ? headline(data, error) : null;
+  const out = () => (setLeaving(true), logout());
+  const light = status && (
+    <span className="flex items-center" title={status.text}>
+      <Dot tone={status.tone} pulse={!!error} />
+      <span className="sr-only">{status.text}</span>
+    </span>
+  );
 
   return (
-    <div className="flex h-dvh flex-col lg:flex-row">
+    <div className="frame">
       <a href="#main" className="skip">
         Skip to content
       </a>
-      <nav aria-label="Main" className="rail flex shrink-0 flex-col gap-2 border-b border-line px-3 pt-2.5 pb-2 lg:w-52 lg:gap-0 lg:border-r lg:border-b-0 lg:px-2.5 lg:py-4">
-        <div className="flex items-center gap-2.5 px-1.5 lg:mb-6">
-          <Server size={18} strokeWidth={1.7} aria-hidden />
-          <span className="text-sm font-semibold">homelab</span>
-          {status && (
-            <span className="ml-auto flex items-center lg:ml-1" title={status.text}>
-              <Dot tone={status.tone} pulse={!!error} />
-              <span className="sr-only">{status.text}</span>
-            </span>
-          )}
+
+      <header className="topbar">
+        <Server size={18} strokeWidth={1.7} className="text-accent" aria-hidden />
+        <span className="font-semibold">homelab</span>
+        {light}
+        <button type="button" onClick={out} disabled={leaving} className="btn btn-icon ml-auto" aria-label="Log out" title="Log out">
+          {leaving ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <LogOut size={16} strokeWidth={1.8} aria-hidden />}
+        </button>
+      </header>
+
+      <nav aria-label="Main" className="rail">
+        <div className="rail-brand">
+          <Server size={18} strokeWidth={1.7} className="text-accent" aria-hidden />
+          <span className="rail-brand-name font-semibold">homelab</span>
+          <span className="ml-auto">{light}</span>
         </div>
 
-        <div ref={list} className="nav-list relative -mx-1 flex gap-0.5 overflow-x-auto px-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+        <div ref={list} className="nav-list">
           {mark && <span aria-hidden className="nav-mark" style={{ transform: `translate(${mark.x}px, ${mark.y}px)`, width: mark.w, height: mark.h }} />}
           {items.map(({ label, href, icon: Icon, badge, warn }) => (
-            <Link key={href} href={href} aria-current={href === active ? "page" : undefined} className="navlink relative z-[1] shrink-0">
-              <Icon size={15} strokeWidth={1.8} aria-hidden />
-              <span className="nav-label lg:flex-1">{label}</span>
+            <Link key={href} href={href} title={label} aria-current={href === active ? "page" : undefined} className="navlink">
+              <Icon size={18} strokeWidth={1.8} aria-hidden />
+              <span className="nav-label">{label}</span>
               {badge !== undefined && (
-                <span className={`badge ${warn ? "text-warm" : "text-muted"}`}>
+                <span className={`nav-badge ${warn ? "text-warn" : "text-muted"}`}>
                   {badge}
                   <span className="sr-only">{warn ? (href === "/apps" ? " not running" : " need attention") : " running"}</span>
                 </span>
@@ -77,15 +92,15 @@ export default function Frame({ children }: { children: ReactNode }) {
           ))}
         </div>
 
-        <button type="button" onClick={() => (setLeaving(true), logout())} className="navlink mt-auto hidden lg:flex" disabled={leaving}>
-          {leaving ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <LogOut size={15} strokeWidth={1.8} aria-hidden />}
-          Log out
+        <button type="button" onClick={out} className="navlink rail-logout" disabled={leaving} title="Log out">
+          {leaving ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <LogOut size={18} strokeWidth={1.8} aria-hidden />}
+          <span className="nav-label">Log out</span>
         </button>
       </nav>
 
-      <main id="main" tabIndex={-1} className="flex min-w-0 flex-1 flex-col overflow-y-auto outline-none">
+      <main id="main" tabIndex={-1} className="main ground">
         {notice && (
-          <div role="alert" className="reveal mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg bg-bad-bg px-3 py-2 text-bad lg:mx-8">
+          <div role="alert" className="reveal mx-4 mt-3 flex items-center justify-between gap-3 rounded-2xl border border-bad/30 bg-bad/10 px-4 py-2 text-bad sm:mx-6">
             {notice}
             <button type="button" onClick={clearNotice} aria-label="Dismiss" className="btn btn-icon !text-bad">
               <X size={14} aria-hidden />
@@ -93,25 +108,32 @@ export default function Frame({ children }: { children: ReactNode }) {
           </div>
         )}
         {children}
-        {!active?.match(/terminal|files/) && (
-          <button type="button" onClick={() => (setLeaving(true), logout())} className="navlink mx-auto my-6 lg:hidden" disabled={leaving}>
-            <LogOut size={15} strokeWidth={1.8} aria-hidden />
-            Log out
-          </button>
-        )}
       </main>
     </div>
   );
 }
 
-/** Shows the page once the first reading is in, and a calm message until then. */
+/** Shows the page once the first reading is in; until then a quiet outline of tiles, or why there is nothing. */
 export function Ready({ children }: { children: ReactNode }) {
   const { data, error } = useHomelab();
   if (data) return <>{children}</>;
+  if (error)
+    return (
+      <div className="m-auto flex max-w-sm flex-col items-center gap-2 p-6 text-center" role="status">
+        <span className="flex items-center gap-2 font-medium">
+          <Dot tone="warn" pulse /> Server down
+        </span>
+        <p className="text-muted">{error}. Retrying every 5 seconds.</p>
+      </div>
+    );
   return (
-    <div className="m-auto flex items-center gap-2 p-6 text-muted" role="status">
-      {!error && <LoaderCircle size={14} className="animate-spin" aria-hidden />}
-      {error ? `Server down. ${error}. Retrying every 5 seconds.` : "Reading the Pi"}
+    <div className="page" role="status" aria-label="Reading the Pi">
+      <div className="h-8 w-64 max-w-full rounded-full bg-surface skeleton" />
+      <div className="cols">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className={`tile skeleton min-h-32 ${i === 0 ? "w2 t2" : ""}`} />
+        ))}
+      </div>
     </div>
   );
 }

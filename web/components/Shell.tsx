@@ -26,7 +26,7 @@ export default function Shell({ onLocked }: { onLocked: () => void }) {
   const [round, setRound] = useState(0); // bump to open a new shell
 
   useEffect(() => {
-    const term = new Terminal({ fontSize: 13, cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches, fontFamily: "ui-monospace, Cascadia Mono, Consolas, monospace", theme: { background: "#09090b", foreground: "#f4f4f6", cursor: "#8b8cf6", selectionBackground: "#3b3c8a" } });
+    const term = new Terminal({ fontSize: 13, cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches, fontFamily: "ui-monospace, Cascadia Mono, Consolas, monospace", theme: { background: "#0b0b0c", foreground: "#f2f2f0", cursor: "#33dbf5", cursorAccent: "#0b0b0c", selectionBackground: "#1d5f6b" } });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
@@ -102,7 +102,7 @@ export default function Shell({ onLocked }: { onLocked: () => void }) {
   return (
     <>
       {ended && (
-        <div role="status" className="reveal flex items-center justify-between gap-3 border-b border-line bg-panel px-3 py-2">
+        <div role="status" className="reveal flex items-center justify-between gap-3 border-b border-line bg-surface px-4 py-2">
           {ended}
           <button
             type="button"
@@ -119,9 +119,9 @@ export default function Shell({ onLocked }: { onLocked: () => void }) {
       <div className="min-h-0 flex-1 p-2">
         <div key={round} ref={box} className="h-full overflow-hidden" />
       </div>
-      <div className="flex gap-1 overflow-x-auto border-t border-line bg-side p-2">
+      <div className="flex gap-1.5 overflow-x-auto border-t border-line bg-ground p-2">
         {KEYS.map(([label, code]) => (
-          <button key={label} type="button" onClick={() => send.current(code)} className="btn shrink-0 text-xs">
+          <button key={label} type="button" onClick={() => send.current(code)} className="btn shrink-0 font-mono text-xs">
             {label}
           </button>
         ))}

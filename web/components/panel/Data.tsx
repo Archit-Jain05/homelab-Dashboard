@@ -14,6 +14,8 @@ type Value = {
   logs: Logs;
   /** Free memory (MB, like the Pi's own minute history) at every 5-second reading this page has seen, oldest first: a live graph between the Pi's minute readings. */
   live: number[];
+  /** Counts fresh readings, so the Live light can send out one ring per reading (the Pi's heartbeat). */
+  beat: number;
   act: (action: string, target?: string) => Promise<void>;
   showLogs: (app: App | null) => Promise<void>;
   clearNotice: () => void;
@@ -42,6 +44,7 @@ export function HomelabProvider({ children }: { children: ReactNode }) {
   const [host, setHost] = useState("");
   const [logs, setLogs] = useState<Logs>(null);
   const [live, setLive] = useState<number[]>([]);
+  const [beat, setBeat] = useState(0);
   const polling = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -56,6 +59,7 @@ export function HomelabProvider({ children }: { children: ReactNode }) {
       setError("");
       const m = memory(body);
       setLive((l) => [...l, m.freeMb].slice(-KEEP));
+      setBeat((b) => b + 1);
     } else setError(body?.error ?? "Cannot reach the dashboard server");
   }, []);
 
@@ -121,7 +125,7 @@ export function HomelabProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ data, error, notice, busy, armed, host, logs, live, act, showLogs, clearNotice: () => setNotice(""), logout }}>
+    <Ctx.Provider value={{ data, error, notice, busy, armed, host, logs, live, beat, act, showLogs, clearNotice: () => setNotice(""), logout }}>
       {children}
     </Ctx.Provider>
   );

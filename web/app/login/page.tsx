@@ -67,9 +67,9 @@ export default function Login() {
                 setError("");
                 navigator.vibrate?.(6);
               }}
-              className="min-h-10 w-full rounded-lg border border-edge bg-panel px-3 pr-11 text-[13px] text-ink placeholder:text-muted pointer-coarse:min-h-11 pointer-coarse:text-base"
+              className="input pr-12"
             />
-            <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown} className="btn btn-icon absolute inset-y-0 right-1 my-auto !min-h-8 !border-transparent">
+            <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown} className="btn btn-icon absolute inset-y-0 right-1 my-auto !min-h-8">
               {shown ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
@@ -83,10 +83,10 @@ export default function Login() {
               aria-label="Code from your authenticator app, or a backup code"
               placeholder="6-digit code"
               onChange={() => setError("")}
-              className="reveal min-h-10 w-full rounded-lg border border-edge bg-panel px-3 text-center text-[15px] tracking-[0.3em] text-ink placeholder:tracking-normal placeholder:text-muted pointer-coarse:min-h-11 pointer-coarse:text-base"
+              className="input reveal text-center font-mono text-[15px] tracking-[0.3em] placeholder:font-sans placeholder:tracking-normal"
             />
           )}
-          <button type="submit" disabled={busy} className="btn btn-solid !min-h-10 pointer-coarse:!min-h-11">
+          <button type="submit" disabled={busy} className="btn btn-solid !min-h-11">
             <LockOpen size={15} aria-hidden /> {state === "busy" ? "Checking" : state === "open" ? "Unlocked" : "Unlock"}
           </button>
           <p aria-live="polite" className={`min-h-4 text-center text-xs text-muted ${error ? "sr-only" : ""}`}>

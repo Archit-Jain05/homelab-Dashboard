@@ -50,8 +50,8 @@ export default function Locked({ page, children }: { page: "/terminal" | "/files
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2 lg:px-6">
-        <h1 className="font-semibold">{TITLES[page]}</h1>
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-ground px-4 py-2 sm:px-6">
+        <h1 className="text-[17px] font-semibold">{TITLES[page]}</h1>
         {open && (
           <button type="button" onClick={lock} className="btn">
             <Lock size={14} strokeWidth={1.8} aria-hidden />
@@ -59,25 +59,25 @@ export default function Locked({ page, children }: { page: "/terminal" | "/files
           </button>
         )}
       </header>
-      <main className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         {open && children(onLocked)}
         {open === false && (
-          <form method="post" onSubmit={unlock} className="panel reveal m-auto flex w-full max-w-[320px] flex-col gap-3 p-4">
+          <form method="post" onSubmit={unlock} className="tile reveal m-auto w-[calc(100%-32px)] max-w-[340px] gap-3 !p-5">
             <div>
-              <h1 className="text-base font-semibold">Enter your password again</h1>
+              <h2 className="text-base font-semibold">Enter your password again</h2>
               <p className="mt-1 text-xs text-muted">The terminal and files can change anything your user can. They lock after 30 minutes without input.</p>
             </div>
             <label className="flex flex-col gap-1 text-xs text-muted">
               Dashboard password
-              <input name="password" type="password" required autoFocus autoComplete="current-password" className="min-h-9 rounded-lg border border-edge bg-ground px-3 text-[13px] text-ink pointer-coarse:min-h-11 pointer-coarse:text-base" />
+              <input name="password" type="password" required autoFocus autoComplete="current-password" className="input" />
             </label>
             {error && <p role="alert" className="text-bad">{error}</p>}
-            <button type="submit" disabled={busy} className="btn btn-solid !min-h-9 pointer-coarse:!min-h-11">
+            <button type="submit" disabled={busy} className="btn btn-solid !min-h-10 pointer-coarse:!min-h-11">
               {busy ? "Checking" : "Unlock"}
             </button>
           </form>
         )}
-      </main>
+      </div>
     </div>
   );
 }

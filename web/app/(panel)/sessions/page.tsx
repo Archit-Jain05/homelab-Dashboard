@@ -23,22 +23,22 @@ function Sessions() {
   const used = running.reduce((sum, s) => sum + s.memMb, 0);
 
   return (
-    <div className="page">
+    <div className="page page-narrow">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Claude sessions</h1>
+        <h1 className="page-title">Claude sessions</h1>
         <p className="mt-1 text-muted">
           {running.length ? `${running.length} running, using ${size(used)}.` : "None running."} {size(mem.freeMb)} free{mem.low ? ": stop one before starting another." : "."}
         </p>
       </header>
 
-      <ul className="rows">
+      <ul className="tile rows !gap-0 !py-1.5">
         {d.sessions.map((s) => (
           <li key={s.name} className="row">
             <Dot tone={s.starting ? "warn" : s.running ? "ok" : "idle"} pulse={s.starting} />
             <span className="min-w-0 flex-1 truncate font-medium" title={s.name}>
               {s.name}
             </span>
-            <span className={`text-xs ${s.starting ? "text-warm" : s.running ? "text-ok" : "text-muted"}`}>{s.starting ? "Starting or retrying" : s.running ? `Running, ${size(s.memMb)}` : "Stopped"}</span>
+            <span className={`text-xs ${s.starting ? "text-warn" : s.running ? "text-ok" : "text-muted"}`}>{s.starting ? "Starting or retrying" : s.running ? <>Running, <span className="font-mono">{size(s.memMb)}</span></> : "Stopped"}</span>
             <span className="slot">
               {s.running ? <Control action="session.stop" target={s.name} verb="Stop" name={s.name} icon={Square} /> : <Control action="session.start" target={s.name} verb="Start" name={s.name} icon={Play} />}
             </span>
@@ -68,9 +68,9 @@ function HiSender({ hi }: { hi: ClaudeHi }) {
     : "It hasn't run yet.";
 
   return (
-    <section aria-label="Start the 5-hour windows" className="flex flex-col gap-3 border-t border-line pt-6">
+    <section aria-label="Start the 5-hour windows" className="tile gap-3">
       <div>
-        <h2 className="font-medium">Start the 5-hour windows</h2>
+        <h2 className="text-[15px] font-semibold">Start the 5-hour windows</h2>
         <p className="mt-1 text-muted">Says a short hi from every Claude account on the Pi, so each account&apos;s 5-hour window starts counting.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -81,7 +81,7 @@ function HiSender({ hi }: { hi: ClaudeHi }) {
         <label className="field">
           <Clock size={14} strokeWidth={1.8} aria-hidden />
           <span className="text-muted">Every day at</span>
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="bg-transparent text-ink" />
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="bg-transparent font-mono text-ink" />
         </label>
         <button type="button" onClick={() => act("claude.schedule", time)} disabled={!!busy || !/^\d\d:\d\d$/.test(time) || time === hi.at} className="btn">
           {busy === `claude.schedule ${time}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : null}

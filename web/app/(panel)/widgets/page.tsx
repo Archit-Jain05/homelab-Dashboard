@@ -34,9 +34,9 @@ export default function WidgetsPage() {
   }
 
   return (
-    <div className="page max-w-[720px]">
+    <div className="page max-w-[760px]">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight">Widgets</h1>
+        <h1 className="page-title">Widgets</h1>
         <p className="mt-1 text-muted">
           Show the Pi's status on your desktop and phone. Widgets use a read-only key: it shows the summary and cannot start, stop or open anything. It lasts a year; changing the dashboard
           password ends every key.
@@ -51,8 +51,8 @@ export default function WidgetsPage() {
           </button>
         ) : (
           <div className="reveal flex flex-col gap-2">
-            <div className="flex items-center gap-2 rounded-lg border border-line bg-panel p-2 pl-3">
-              <code className="min-w-0 flex-1 truncate text-xs text-muted" title={key}>
+            <div className="tile !flex-row items-center !gap-2 !rounded-full !py-2 !pr-2 !pl-4">
+              <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={key}>
                 {key}
               </code>
               <button type="button" onClick={copy} className="btn shrink-0">
@@ -72,9 +72,9 @@ export default function WidgetsPage() {
         )}
       </section>
 
-      <ul className="rows">
+      <ul className="tile rows !gap-0 !py-1.5">
         {PLACES.map((p) => (
-          <li key={p.name} className="row items-baseline">
+          <li key={p.name} className="row items-baseline gap-x-4 py-3 max-sm:flex-col max-sm:items-start max-sm:gap-1">
             <span className="w-44 shrink-0 font-medium">{p.name}</span>
             <span className="min-w-0 flex-1 text-muted">{p.how}</span>
           </li>
