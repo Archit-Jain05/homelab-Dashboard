@@ -5,7 +5,7 @@ import net from "node:net";
 const now = Math.floor(Date.now() / 1000);
 const app = (id, name, state, memMb, port = null, isProtected = false) => ({ id, name, state, running: state !== "stopped", memMb, port, protected: isProtected });
 const data = {
-  totalMb: 3777, systemMb: 600, tempC: 41, diskUsedPct: 5, diskGb: 984, diskErrors: 0,
+  totalMb: 3777, systemMb: 600, tempC: 41, diskUsedPct: 5, diskGb: 984, diskErrors: 0, uptimeS: 45_060,
   backup: { at: now - 3600, ok: true, running: false },
   apps: [app("big-bear-immich", "Immich", "running", 760, 2283), app("big-bear-nextcloud", "Nextcloud", "running", 240, 7580), app("n8n", "n8n", "running", 300, 5678), app("tailscale", "Tailscale", "running", 40, null, true), app("moneymind", "MoneyMind", "stopped", 0)],
   sessions: ["developer-profile", "web-shop", "demo-app"].map((name, i) => ({ name, running: i === 0, starting: false, memMb: i === 0 ? 150 : 0 })),

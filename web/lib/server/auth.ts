@@ -3,7 +3,8 @@ import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 export const COOKIE = "hd";
-export const DAYS = 30;
+export const DAYS = 30; // the phone app's token
+export const IDLE_MS = 10 * 60_000; // a browser session ends after 10 minutes without use
 type Auth = { salt: string; hash: string; secret: string };
 
 export function loadAuth(file = process.env.AUTH_FILE ?? "/etc/homelab-dash/auth.json"): Auth | null {
@@ -23,8 +24,8 @@ export function checkPassword(auth: Auth, password: string): boolean {
 
 const sign = (auth: Auth, text: string) => createHmac("sha256", Buffer.from(auth.secret, "base64")).update(text).digest("base64url");
 
-export function makeToken(auth: Auth, now = Date.now()): string {
-  const expires = String(now + DAYS * 86400_000);
+export function makeToken(auth: Auth, now = Date.now(), lifetime = DAYS * 86400_000): string {
+  const expires = String(now + lifetime);
   return `${expires}.${sign(auth, expires)}`;
 }
 
@@ -34,6 +35,25 @@ export function validToken(auth: Auth | null, token: string | undefined, now = D
   if (!expires || !mac || extra !== undefined || !(Number(expires) > now)) return false;
   return same(Buffer.from(mac), Buffer.from(sign(auth, expires)));
 }
+
+/**
+ * A widget key can only read the small summary at /api/widget: "w.<expires>.<mac>". It is signed over a different text
+ * than a login token, so neither can stand in for the other. It lasts a year; changing the password ends it.
+ */
+export const WIDGET_DAYS = 365;
+export function makeWidgetKey(auth: Auth, now = Date.now()): string {
+  const expires = String(now + WIDGET_DAYS * 86400_000);
+  return `w.${expires}.${sign(auth, `w.${expires}`)}`;
+}
+export function validWidgetKey(auth: Auth | null, key: string | undefined, now = Date.now()): boolean {
+  if (!auth || !key) return false;
+  const [w, expires, mac, extra] = key.split(".");
+  if (w !== "w" || !expires || !mac || extra !== undefined || !(Number(expires) > now)) return false;
+  return same(Buffer.from(mac), Buffer.from(sign(auth, `w.${expires}`)));
+}
+
+/** The browser's cookie: short-lived, and only renewed by /api/session when the person is really using the page. */
+export const sessionCookie = (token: string) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${IDLE_MS / 1000}`;
 
 /** Who is asking: a browser (cookie), the phone app (bearer token), or nobody. */
 export function authorize(req: Request, auth = loadAuth()): "cookie" | "bearer" | null {

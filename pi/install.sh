@@ -14,6 +14,7 @@ rm -rf $dest/web.new && cp -r "$here/web" $dest/web.new
 chown -R root:root $dest/web.new && chmod -R u=rwX,go=rX $dest/web.new
 rm -rf $dest/web.old && { [[ -d $dest/web ]] && mv $dest/web $dest/web.old || true; } && mv $dest/web.new $dest/web
 install -m 755 "$here/helper.py" $dest/helper.py
+install -m 755 "$here/userd.py" $dest/userd.py
 install -m 755 "$here/homelab-dash" /usr/local/bin/homelab-dash
 install -d -m 750 -g homelab-dash /etc/homelab-dash
 printf 'HOSTNAME=%s\nPORT=%s\n' "$bind" "$port" > /etc/homelab-dash/web.env
@@ -31,6 +32,25 @@ Restart=always
 RestartSec=5
 ProtectSystem=full
 Nice=5
+
+[Install]
+WantedBy=multi-user.target
+U
+# The web terminal and file manager: the login user, never root. It checks the password itself before doing anything.
+cat > /etc/systemd/system/homelab-dash-user.service <<'U'
+[Unit]
+Description=homelab dashboard terminal and file manager (runs as archit)
+After=network.target
+
+[Service]
+User=archit
+SupplementaryGroups=homelab-dash
+Environment=HOME=/home/archit USER=archit
+ExecStart=/usr/bin/python3 -u /opt/homelab-dash/userd.py
+RuntimeDirectory=homelab-dash-user
+RuntimeDirectoryMode=0750
+Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
@@ -64,8 +84,8 @@ RestartSec=10
 WantedBy=multi-user.target
 U
 systemctl daemon-reload
-systemctl enable homelab-dash-helper homelab-dash-web >/dev/null 2>&1
-systemctl restart homelab-dash-helper homelab-dash-web
+systemctl enable homelab-dash-helper homelab-dash-user homelab-dash-web >/dev/null 2>&1
+systemctl restart homelab-dash-helper homelab-dash-user homelab-dash-web
 sleep 6
-for u in homelab-dash-helper homelab-dash-web; do echo "$u: $(systemctl is-active $u)"; done
+for u in homelab-dash-helper homelab-dash-user homelab-dash-web; do echo "$u: $(systemctl is-active $u)"; done
 echo "address: http://$bind:$port   password set: $([[ -f /etc/homelab-dash/auth.json ]] && echo yes || echo 'NO, run: sudo homelab-dash password')"

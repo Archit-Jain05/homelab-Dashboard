@@ -12,8 +12,12 @@ One dashboard shaped around this Pi (apps, health, Claude sessions), usable from
 | Apps | running / stopped / unhealthy, memory, last log lines | start, stop, restart (Tailscale: start only) |
 | Claude sessions | which projects run, memory | start, stop (nothing starts at boot) |
 | Home | links to the apps | open |
+| Terminal | a shell as the login user | type commands (password asked again) |
+| Files | the user's home folder and `/DATA` | browse, upload, download, new folder, rename, move to `~/.trash` (password asked again) |
 
-Later: editing compose files, system updates, reboot, terminal, push notifications (Discord alerts stay meanwhile).
+On the web (2026-12-10) each section is its own page in one frame: the overview `/` summarises health, apps, sessions and the latest alerts, and `/apps`, `/sessions`, `/alerts`, `/terminal` and `/files` hold the details. App links (Home) sit on the Apps page. Code: `web/app/(panel)/`, shared poll and actions in `web/components/panel/Data.tsx`.
+
+Later: editing compose files, system updates, reboot, push notifications (Discord alerts stay meanwhile).
 
 ## How it is built
 ```
@@ -21,8 +25,11 @@ browser / phone --Tailscale, HTTP--> homelab-dash-web (Next.js, unprivileged Dyn
                                         | unix socket /run/homelab-dash/helper.sock (group homelab-dash)
                                      homelab-dash-helper (Python, root, fixed action list)
 ```
+- Terminal and files: `homelab-dash-user` (`pi/userd.py`) runs as the login user, not root, on `/run/homelab-dash-user/user.sock`. It checks the password itself (scrypt, five tries per five minutes) and issues an unlock token held in a second HttpOnly cookie; it locks after 30 minutes without input and when the password changes. Web only. Terminal output is fetched in short complete replies, because some browsers hold back an endless stream. At most three shells; leaving the page ends the shell.
+- What that means: whoever knows the dashboard password and can reach it over Tailscale can do anything the login user can, including reading its saved keys and logins. `sudo` in the terminal still asks for the Linux password.
 - The web app binds to the Pi's Tailscale address only, port 80 (`/etc/homelab-dash/web.env`).
-- Login: one password, scrypt hash and signing secret in `/etc/homelab-dash/auth.json`, set with `sudo homelab-dash password`. Browser: HttpOnly SameSite=Strict cookie, same-origin check on actions. Phone: bearer token in secure storage. Five wrong passwords lock logins for five minutes. Tokens last 30 days; changing the password ends them all.
+- Login: one password, scrypt hash and signing secret in `/etc/homelab-dash/auth.json`, set with `sudo homelab-dash password`. Browser: HttpOnly SameSite=Strict cookie, same-origin check on actions. Phone: bearer token in secure storage. Five wrong passwords lock logins for five minutes. A browser session ends after 10 minutes without use: the cookie lasts 10 minutes and the page renews it (POST /api/session) only after mouse, key, touch or scroll, never from polling; `web/components/IdleGuard.tsx` also logs out on its own clock. The phone app's token lasts 30 days. Changing the password ends all of them.
+- Widgets: `GET /api/widget` returns a small flat summary (status, apps and states, uptime, memory, temperature, storage, recent alerts) for the Android, Rainmeter and LiveWall widgets. It takes a widget key ("w.<expires>.<mac>", signed over a different text than a login token, a year long), made on the Widgets page or by the phone app (`POST /api/widget/key`, needs a real login). A widget key reads that summary and nothing else; a login token cannot pass as one, nor the reverse.
 - The helper accepts only: `snapshot`, `app.start|stop|restart|logs`, `session.start|stop`, `backup.run`; targets must be names it discovered. Nothing goes through a shell.
 - Trend history lives in the helper's memory (one reading a minute), so no extra disk writes.
 - Never install or build on the Pi: `pi/bundle.sh` builds on the PC.

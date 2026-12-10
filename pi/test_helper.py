@@ -60,6 +60,20 @@ class Actions(unittest.TestCase):
             helper.handle("backup.run", None, lambda cmd, timeout=0: (1, "", "boom"))
 
 
+class Cache(unittest.TestCase):
+    def test_a_reading_taken_during_an_action_is_not_kept(self):
+        helper.cache.update(at=0.0, data=None, gen=0)
+        def during_action():
+            helper.cache["gen"] += 1  # an action finishes while this reading is being taken
+            return {"n": 1}
+        with mock.patch.object(helper, "snapshot", during_action):
+            self.assertEqual(helper.cached_snapshot(), {"n": 1})
+        self.assertEqual(helper.cache["at"], 0.0)  # not kept: the next call reads again
+        with mock.patch.object(helper, "snapshot", lambda: {"n": 2}):
+            self.assertEqual(helper.cached_snapshot(), {"n": 2})
+        self.assertGreater(helper.cache["at"], 0.0)
+
+
 class Readings(unittest.TestCase):
     def test_meminfo(self):
         self.assertEqual(helper.meminfo("MemTotal:  3867000 kB\nMemAvailable: 1024000 kB\n")["MemAvailable"], 1000)

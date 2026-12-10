@@ -133,19 +133,23 @@ def snapshot():
     listed = sum(a["memMb"] for a in apps) + sum(s["memMb"] for s in ses)
     errors = len(re.findall(r"I/O error|EXT4-fs error|usb [0-9.-]+: reset", run(["dmesg"])[1]))
     trend = list(history) or [r]
-    return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"],
+    uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
+    return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
             "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "alerts": alerts(),
             "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend]}}
 
 
-cache = {"at": 0.0, "data": None}
+cache = {"at": 0.0, "data": None, "gen": 0}  # gen goes up with every action
 cache_lock = threading.Lock()
 
 
 def cached_snapshot():
     with cache_lock:  # several screens polling must not multiply the docker calls
         if time.time() - cache["at"] > 4:
-            cache.update(data=snapshot(), at=time.time())
+            gen = cache["gen"]
+            data = snapshot()
+            # a reading taken while an action ran (a 50 s Immich stop) is shown once but not kept: the next one is fresh
+            cache.update(data=data, at=time.time() if gen == cache["gen"] else 0.0)
         return cache["data"]
 
 
@@ -171,6 +175,7 @@ def handle(action, target=None, runner=run):
         code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
     else:
         raise ValueError("unknown action")
+    cache["gen"] += 1
     cache["at"] = 0.0
     if code:
         raise RuntimeError((err or out).strip()[-300:] or f"exit {code}")

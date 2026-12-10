@@ -1,0 +1,47 @@
+import { Readable } from "node:stream";
+import { authorize, sameOrigin } from "@/lib/server/auth";
+import { allowed, unlockCookie, unlockToken, userd } from "@/lib/server/userd";
+
+const refuse = (error: string, status: number) => Response.json({ error }, { status });
+
+async function handle(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
+  // browser only: the dashboard cookie, plus a same-origin check on anything that changes something
+  if (authorize(req) !== "cookie") return refuse("Log in first", 401);
+  if (req.method !== "GET" && !sameOrigin(req)) return refuse("Refused: request from another site", 403);
+  const path = (await params).path.join("/");
+  if (!allowed(req.method, path)) return refuse("Unknown request", 404);
+
+  const url = new URL(req.url);
+  const headers: Record<string, string> = { "x-unlock": unlockToken(req) };
+  const length = req.headers.get("content-length");
+  if (length) headers["content-length"] = length;
+  const body = req.body ? Readable.fromWeb(req.body as Parameters<typeof Readable.fromWeb>[0]) : undefined;
+
+  const reply = await userd(req.method, `/${path}${url.search}`, headers, body).catch((e: Error) => e);
+  if (reply instanceof Error) return refuse(reply.message, 502);
+  req.signal.addEventListener("abort", () => reply.destroy()); // closing the tab closes the shell
+
+  const status = reply.statusCode ?? 502;
+  const out = new Headers({ "cache-control": "no-store, no-transform", "x-content-type-options": "nosniff" }); // no-transform: pass bytes through uncompressed, so lengths stay true
+
+  if (path === "unlock" && status === 200) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of reply) chunks.push(Buffer.from(chunk));
+    out.set("set-cookie", unlockCookie(JSON.parse(Buffer.concat(chunks).toString("utf8")).token));
+    return Response.json({}, { headers: out });
+  }
+  if (path === "lock") out.set("set-cookie", unlockCookie(""));
+
+  out.set("content-type", reply.headers["content-type"] ?? "application/json");
+  if (path === "file" && req.method === "GET" && status === 200) {
+    const name = (url.searchParams.get("path") ?? "").split("/").pop() || "download";
+    out.set("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/'/g, "%27")}`); // never shown in the page
+  }
+  if (reply.headers["content-length"]) out.set("content-length", reply.headers["content-length"]);
+  return new Response(Readable.toWeb(reply) as ReadableStream, { status, headers: out });
+}
+
+export const GET = handle;
+export const POST = handle;
+export const PUT = handle;
+export const DELETE = handle;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memory, size, type App, type Snapshot } from "./homelab";
+import { ago, memory, size, type App, type Snapshot } from "./homelab";
 
 const app = (id: string, memMb: number, running = true): App => ({ id, name: id, state: running ? "running" : "stopped", running, memMb, port: null, protected: false });
 const snap: Snapshot = {
@@ -15,12 +15,25 @@ describe("memory", () => {
     const m = memory(snap);
     expect(m.segments.reduce((s, p) => s + p.mb, 0) + m.freeMb).toBe(snap.totalMb);
   });
-  it("names the three biggest running apps and groups the rest", () => {
-    expect(memory(snap).segments.map((s) => [s.name, s.mb])).toEqual([["immich", 800], ["n8n", 300], ["nextcloud", 200], ["System and others", 640], ["Claude sessions", 150]]);
+  it("gives every app a segment in id order, stopped apps at 0 MB", () => {
+    expect(memory(snap).segments.map((s) => [s.id, s.mb])).toEqual([["immich", 800], ["money", 0], ["n8n", 300], ["nextcloud", 200], ["tailscale", 40], ["system", 600], ["sessions", 150]]);
+  });
+  it("keeps an app's colour when another app stops", () => {
+    const colour = (s: Snapshot, id: string) => memory(s).segments.find((x) => x.id === id)!.color;
+    const stopped = { ...snap, apps: snap.apps.map((a) => (a.id === "immich" ? { ...a, running: false, state: "stopped" as const, memMb: 0 } : a)) };
+    for (const id of ["n8n", "nextcloud", "tailscale"]) expect(colour(stopped, id)).toBe(colour(snap, id));
   });
   it("flags low memory and never goes negative", () => {
     expect(memory(snap).low).toBe(false);
     expect(memory({ ...snap, systemMb: 99999 })).toMatchObject({ freeMb: 0, low: true });
+  });
+  it("says how long ago in words", () => {
+    const now = 1_000_000_000_000;
+    expect(ago(null, now)).toBe("never");
+    expect(ago(now / 1000 - 20, now)).toBe("just now");
+    expect(ago(now / 1000 - 12 * 60, now)).toBe("12 min ago");
+    expect(ago(now / 1000 - 9 * 3600, now)).toBe("9 h ago");
+    expect(ago(now / 1000 - 3 * 86400, now)).toBe("3 days ago");
   });
   it("formats sizes", () => {
     expect(size(880)).toBe("880 MB");

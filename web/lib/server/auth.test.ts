@@ -1,6 +1,6 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { authorize, checkPassword, COOKIE, failed, locked, makeToken, sameOrigin, validToken } from "./auth";
+import { authorize, checkPassword, COOKIE, failed, IDLE_MS, locked, makeToken, sameOrigin, sessionCookie, validToken } from "./auth";
 
 const salt = randomBytes(16);
 const auth = {
@@ -25,6 +25,12 @@ describe("auth", () => {
     expect(validToken({ ...auth, secret: randomBytes(32).toString("base64") }, t)).toBe(false);
     expect(validToken(null, t)).toBe(false);
     expect(validToken(auth, undefined)).toBe(false);
+  });
+  it("ends a browser session after 10 minutes unless renewed", () => {
+    const t = makeToken(auth, 1_000, IDLE_MS);
+    expect(validToken(auth, t, 1_000 + IDLE_MS - 1)).toBe(true);
+    expect(validToken(auth, t, 1_000 + IDLE_MS + 1)).toBe(false);
+    expect(sessionCookie(t)).toContain("Max-Age=600");
   });
   it("reads the token from the cookie or the bearer header", () => {
     const t = makeToken(auth);

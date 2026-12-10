@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homelab/homelab.dart';
 import 'package:homelab/main.dart';
@@ -23,6 +24,12 @@ void main() {
     expect(s.freeMb, 3777 - 600 - 300);
     expect(s.status, 'money is stopped');
     expect(size(1727), '1.7 GB');
+    final now = DateTime.fromMillisecondsSinceEpoch(1800000000 * 1000);
+    expect(ago(1800000000 - 30, now: now), 'just now');
+    expect(ago(1800000000 - 720, now: now), '12 min ago');
+    expect(ago(1800000000 - 9 * 3600, now: now), '9 h ago');
+    expect(ago(1800000000 - 3 * 86400, now: now), '3 days ago');
+    expect(ago(null), 'never');
   });
 
   test('understands what people type as a server address', () {
@@ -41,6 +48,45 @@ void main() {
     }));
     await expectLater(api.snapshot(), throwsA(isA<LoggedOut>()));
     expect(seen.single.headers['authorization'], 'Bearer t0k');
+  });
+
+  test('sends the Cloudflare Access service token when there is one', () async {
+    final seen = <http.Request>[];
+    final api = Api(serverUri('https://dash.example.test')!, token: 't', access: const AccessToken('id1', 'sec1'), client: MockClient((r) async {
+      seen.add(r);
+      return http.Response(jsonEncode(snapshot()), 200);
+    }));
+    await api.snapshot();
+    expect(seen.single.headers['cf-access-client-id'] ?? seen.single.headers['CF-Access-Client-Id'], 'id1');
+    expect(seen.single.headers['cf-access-client-secret'] ?? seen.single.headers['CF-Access-Client-Secret'], 'sec1');
+    final blocked = Api(serverUri('https://dash.example.test')!, token: 't', client: MockClient((r) async => http.Response('<!DOCTYPE html><title>Sign in</title>', 200)));
+    await expectLater(blocked.snapshot(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('Cloudflare Access'))));
+  });
+
+  test('no answer in time means the server is down', () async {
+    final api = Api(serverUri('pi')!, token: 't', readTimeout: const Duration(milliseconds: 50), client: MockClient((r) async {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      return http.Response('{}', 200);
+    }));
+    await expectLater(api.snapshot(), throwsA(isA<ServerDown>()));
+    final refused = Api(serverUri('pi')!, token: 't', client: MockClient((r) async => throw http.ClientException('Connection refused')));
+    await expectLater(refused.snapshot(), throwsA(isA<ServerDown>()));
+  });
+
+  testWidgets('shows Server down, and pulling down tries again', (tester) async {
+    var up = false;
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      if (!up) throw http.ClientException('Connection refused');
+      return http.Response(jsonEncode(snapshot()), 200);
+    }));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    expect(find.text('Server down'), findsOneWidget);
+    up = true;
+    await tester.fling(find.byType(ListView), const Offset(0, 400), 1200);
+    await tester.pumpAndSettle();
+    expect(find.text('Server down'), findsNothing);
+    expect(find.text('money is stopped'), findsOneWidget);
   });
 
   testWidgets('starting a session sends the action', (tester) async {

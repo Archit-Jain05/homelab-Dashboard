@@ -1,7 +1,9 @@
 // Data from /api/snapshot and the calls to the dashboard server. Mirrors web/lib/homelab.ts: change both together.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 class App {
   App.fromJson(Map<String, dynamic> j)
@@ -59,6 +61,7 @@ class Snapshot {
     return used >= totalMb ? 0 : totalMb - used;
   }
 
+  int get usedMb => totalMb - freeMb;
   bool get lowMemory => freeMb < 900;
   String get status {
     final wrong = [for (final a in apps) if (a.state != 'running') '${a.name} is ${a.state}'];
@@ -74,6 +77,16 @@ String when(int? unix) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   String two(int n) => n.toString().padLeft(2, '0');
   return '${t.day} ${months[t.month - 1]}, ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// How long ago, in words: "just now", "12 min ago", "9 h ago", "3 days ago".
+String ago(int? unix, {DateTime? now}) {
+  if (unix == null) return 'never';
+  final s = (now ?? DateTime.now()).difference(DateTime.fromMillisecondsSinceEpoch(unix * 1000)).inSeconds;
+  if (s < 90) return 'just now';
+  if (s < 3600) return '${s ~/ 60} min ago';
+  if (s < 172800) return '${s ~/ 3600} h ago';
+  return '${s ~/ 86400} days ago';
 }
 
 /// What the user typed -> the server's address. Accepts "100.x.y.z", "homelab:8080" or a full http(s) URL.
@@ -95,25 +108,52 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
+/// The server did not answer at all (no connection, or no reply in time): the Pi or Tailscale is down.
+class ServerDown extends ApiError {
+  ServerDown() : super('Server down: the Pi is not answering');
+}
+
+/// A Cloudflare Access service token: lets the app through Access on a public address (non-browsers can't sign in there).
+class AccessToken {
+  const AccessToken(this.id, this.secret);
+  final String id, secret;
+  bool get isSet => id.isNotEmpty && secret.isNotEmpty;
+}
+
 class Api {
-  Api(this.server, {this.token, http.Client? client}) : client = client ?? http.Client();
+  Api(this.server, {this.token, this.access, http.Client? client, this.readTimeout = const Duration(seconds: 45)})
+      : client = client ?? IOClient(HttpClient()..connectionTimeout = connectTimeout);
   final Uri server;
   String? token;
+  final AccessToken? access;
   final http.Client client;
+
+  /// No connection within this time means the server is down (the Pi is off, or Tailscale is). A connected but busy
+  /// Pi (for example while Docker stops a big app) gets the longer [readTimeout] to answer.
+  static const connectTimeout = Duration(seconds: 8);
+  final Duration readTimeout;
 
   Future<Map<String, dynamic>> _call(String path, {Object? body, Duration timeout = const Duration(seconds: 45)}) async {
     final url = server.replace(path: path);
-    final headers = {'content-type': 'application/json', if (token != null) 'authorization': 'Bearer $token'};
+    final headers = {
+      'content-type': 'application/json',
+      if (token != null) 'authorization': 'Bearer $token',
+      if (access?.isSet ?? false) ...{'CF-Access-Client-Id': access!.id, 'CF-Access-Client-Secret': access!.secret},
+    };
     final http.Response res;
     try {
       res = await (body == null ? client.get(url, headers: headers) : client.post(url, headers: headers, body: jsonEncode(body))).timeout(timeout);
     } catch (_) {
-      throw ApiError('Cannot reach the dashboard. Is Tailscale on?');
+      throw ServerDown(); // refused, unreachable or too slow
     }
     Map<String, dynamic> data;
     try {
       data = jsonDecode(utf8.decode(res.bodyBytes));
     } catch (_) {
+      // a web page instead of the dashboard: usually Cloudflare Access's sign-in page (or its refusal)
+      if (utf8.decode(res.bodyBytes, allowMalformed: true).trimLeft().startsWith('<') || res.statusCode == 403) {
+        throw ApiError('The address answered with a sign-in page, not the dashboard. If it uses Cloudflare Access, check the service token.');
+      }
       throw ApiError('Unexpected answer (${res.statusCode})');
     }
     if (res.statusCode == 401 && token != null) throw LoggedOut();
@@ -122,7 +162,9 @@ class Api {
   }
 
   Future<void> login(String password) async => token = (await _call('/api/login', body: {'password': password}))['token'];
-  Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot'));
+  /// A read-only key for the home-screen widget: it can read the summary and nothing else.
+  Future<String> widgetKey() async => (await _call('/api/widget/key', body: const {}))['key'] as String;
+  Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));
   Future<Map<String, dynamic>> action(String action, [String? target]) =>
       _call('/api/action', body: {'action': action, 'target': ?target}, timeout: const Duration(minutes: 6));
 }

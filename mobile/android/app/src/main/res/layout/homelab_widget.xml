@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Homelab home-screen widget (HomelabWidget.kt): the server's state and uptime; memory, temperature and storage;
+     each app and its state (up to 5); the newest alert; when it was read. Tapping it opens the app. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/dot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textSize="11sp" android:textColor="#9A9AA6" android:paddingEnd="6dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Homelab" android:textColor="#9A9AA6" android:textSize="13sp" android:textStyle="bold" />
+        <TextView android:id="@+id/uptime" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="Connecting" android:textColor="#9A9AA6" android:textSize="12sp" android:maxLines="1" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textColor="#F4F4F6" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Memory" android:textColor="#9A9AA6" android:textSize="11sp" />
+            <TextView android:id="@+id/mem" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#F4F4F6" android:textSize="20sp" android:textStyle="bold" />
+            <ProgressBar android:id="@+id/mem_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="4dp" android:layout_marginEnd="14dp" android:max="100" android:progress="0" android:progressTint="#8B8CF6" android:progressBackgroundTint="#34343E" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Temperature" android:textColor="#9A9AA6" android:textSize="11sp" />
+            <TextView android:id="@+id/temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#F4F4F6" android:textSize="20sp" android:textStyle="bold" />
+            <ProgressBar android:id="@+id/temp_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="4dp" android:layout_marginEnd="14dp" android:max="100" android:progress="0" android:progressTint="#8B8CF6" android:progressBackgroundTint="#34343E" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Storage" android:textColor="#9A9AA6" android:textSize="11sp" />
+            <TextView android:id="@+id/disk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="#F4F4F6" android:textSize="20sp" android:textStyle="bold" />
+            <ProgressBar android:id="@+id/disk_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="4dp" android:layout_marginEnd="14dp" android:max="100" android:progress="0" android:progressTint="#8B8CF6" android:progressBackgroundTint="#34343E" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/apps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="vertical">
+        <LinearLayout android:id="@+id/app1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:visibility="gone">
+            <TextView android:id="@+id/app1_dot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textSize="10sp" android:textColor="#4ADE80" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/app1_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#F4F4F6" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/app1_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9A9AA6" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/app2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:visibility="gone">
+            <TextView android:id="@+id/app2_dot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textSize="10sp" android:textColor="#4ADE80" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/app2_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#F4F4F6" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/app2_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9A9AA6" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/app3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:visibility="gone">
+            <TextView android:id="@+id/app3_dot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textSize="10sp" android:textColor="#4ADE80" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/app3_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#F4F4F6" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/app3_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9A9AA6" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/app4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:visibility="gone">
+            <TextView android:id="@+id/app4_dot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textSize="10sp" android:textColor="#4ADE80" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/app4_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#F4F4F6" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/app4_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9A9AA6" android:textSize="12sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/app5" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:visibility="gone">
+            <TextView android:id="@+id/app5_dot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="●" android:textSize="10sp" android:textColor="#4ADE80" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/app5_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#F4F4F6" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/app5_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9A9AA6" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView android:id="@+id/alert" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:textColor="#9A9AA6" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/updated" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#6C6C78" android:textSize="11sp" android:maxLines="1" />
+</LinearLayout>
