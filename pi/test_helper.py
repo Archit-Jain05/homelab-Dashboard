@@ -74,6 +74,49 @@ class Cache(unittest.TestCase):
         self.assertGreater(helper.cache["at"], 0.0)
 
 
+class ClaudeHi(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.user = mock.patch.object(helper, "user_systemctl", lambda *a: (self.calls.append(("systemctl",) + a), (0, "", ""))[1])
+        self.asuser = mock.patch.object(helper, "as_user", lambda cmd, content=None: (self.calls.append(("as_user", tuple(cmd), content)), (0, "", ""))[1])
+        self.user.start(); self.asuser.start()
+
+    def tearDown(self):
+        self.user.stop(); self.asuser.stop()
+
+    def test_send_now_only_starts_the_user_service(self):
+        helper.handle("claude.hi")
+        self.assertEqual(self.calls, [("systemctl", "start", "--no-block", "claude-hi.service")])
+
+    def test_a_daily_time_writes_the_timer_as_the_user_and_enables_it(self):
+        helper.handle("claude.schedule", "07:30")
+        wrote = self.calls[0]
+        self.assertEqual(wrote[:2], ("as_user", ("tee", helper.HI_TIMER)))
+        self.assertIn("OnCalendar=*-*-* 07:30:00", wrote[2])
+        self.assertIn(("systemctl", "enable", "--now", "claude-hi.timer"), self.calls)
+
+    def test_off_removes_the_timer(self):
+        helper.handle("claude.schedule", "off")
+        self.assertIn(("systemctl", "disable", "--now", "claude-hi.timer"), self.calls)
+        self.assertIn(("as_user", ("rm", "-f", helper.HI_TIMER), None), self.calls)
+
+    def test_only_real_times(self):
+        for bad in ("24:00", "7:30", "07:60", "07:30;rm", "", None, ["07:30"]):
+            with self.assertRaises(ValueError):
+                helper.handle("claude.schedule", bad)
+        self.assertEqual(self.calls, [])
+
+    def test_status_reads_the_timer_and_the_last_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            timer, last = os.path.join(d, "t"), os.path.join(d, "l")
+            open(timer, "w").write(helper.timer_unit("08:05"))
+            open(last, "w").write("1800000000 ok 2/2\n")
+            with mock.patch.object(helper, "HI_TIMER", timer), mock.patch.object(helper, "HI_STATE", last):
+                self.assertEqual(helper.claude_hi(), {"at": "08:05", "lastAt": 1800000000, "lastOk": True, "lastText": "2/2", "running": False})
+                open(last, "w").write("root:x:0:0 junk here\n")   # anything else in that file is ignored
+                self.assertEqual(helper.claude_hi()["lastAt"], None)
+
+
 class Readings(unittest.TestCase):
     def test_meminfo(self):
         self.assertEqual(helper.meminfo("MemTotal:  3867000 kB\nMemAvailable: 1024000 kB\n")["MemAvailable"], 1000)

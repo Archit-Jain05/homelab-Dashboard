@@ -2,6 +2,8 @@
 export type App = { id: string; name: string; state: "running" | "stopped" | "unhealthy"; running: boolean; memMb: number; port: number | null; protected: boolean };
 export type Session = { name: string; running: boolean; starting: boolean; memMb: number };
 export type Alert = { text: string; at: number; attention: boolean };
+/** The Claude "hi" sender: the daily time (or null), the last run (unix time, all accounts answered, "said/accounts"), running now. */
+export type ClaudeHi = { at: string | null; lastAt: number | null; lastOk: boolean | null; lastText: string; running: boolean };
 export type Snapshot = {
   totalMb: number;
   systemMb: number; // used memory that belongs to no listed app or session
@@ -14,6 +16,7 @@ export type Snapshot = {
   apps: App[];
   sessions: Session[];
   alerts: Alert[];
+  claudeHi?: ClaudeHi; // older helpers leave it out
   trends: { memory: number[]; temp: number[]; disk: number[] }; // one reading a minute, oldest first
 };
 

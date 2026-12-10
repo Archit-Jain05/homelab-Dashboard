@@ -1,7 +1,8 @@
 import { authorize, sameOrigin } from "@/lib/server/auth";
 import { helper } from "@/lib/server/helper";
 
-const ACTIONS = ["app.start", "app.stop", "app.restart", "app.logs", "session.start", "session.stop", "backup.run"];
+const ACTIONS = ["app.start", "app.stop", "app.restart", "app.logs", "session.start", "session.stop", "backup.run", "claude.hi", "claude.schedule"];
+const SCHEDULE = /^(([01][0-9]|2[0-3]):[0-5][0-9]|off)$/; // the helper checks it again
 
 export async function POST(req: Request) {
   const who = authorize(req);
@@ -10,6 +11,7 @@ export async function POST(req: Request) {
   const body = req.headers.get("content-type")?.startsWith("application/json") ? await req.json().catch(() => null) : null;
   if (!body || !ACTIONS.includes(body.action) || (body.target !== undefined && typeof body.target !== "string"))
     return Response.json({ error: "Unknown action" }, { status: 400 });
+  if (body.action === "claude.schedule" && !SCHEDULE.test(body.target ?? "")) return Response.json({ error: "The time must be HH:MM (24-hour) or off" }, { status: 400 });
   try {
     return Response.json((await helper(body.action, body.target)) ?? {});
   } catch (e) {

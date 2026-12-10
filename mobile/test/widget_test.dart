@@ -16,6 +16,7 @@ Map<String, dynamic> snapshot() => {
       'apps': [app('n8n', 'running', 300), app('money', 'stopped', 0)],
       'sessions': [{'name': 'demo-app', 'running': false, 'starting': false, 'memMb': 0}],
       'alerts': [], 'trends': {'memory': [1, 2], 'temp': [1], 'disk': [1]},
+      'claudeHi': {'at': '08:00', 'lastAt': 1795944258, 'lastOk': true, 'lastText': '2/2', 'running': false},
     };
 
 void main() {
@@ -23,6 +24,8 @@ void main() {
     final s = Snapshot.fromJson(snapshot());
     expect(s.freeMb, 3777 - 600 - 300);
     expect(s.status, 'money is stopped');
+    expect(s.claudeHi!.at, '08:00');
+    expect(s.claudeHi!.lastText, '2/2');
     expect(size(1727), '1.7 GB');
     final now = DateTime.fromMillisecondsSinceEpoch(1800000000 * 1000);
     expect(ago(1800000000 - 30, now: now), 'just now');
@@ -102,5 +105,9 @@ void main() {
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
     expect(actions, [{'action': 'session.start', 'target': 'demo-app'}]);
+    await tester.scrollUntilVisible(find.text('Send hi now'), 200);
+    await tester.tap(find.text('Send hi now'));
+    await tester.pumpAndSettle();
+    expect(actions.last, {'action': 'claude.hi'});
   });
 }

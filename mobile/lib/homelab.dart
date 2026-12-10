@@ -31,6 +31,21 @@ class Session {
   final int memMb;
 }
 
+/// The Claude "hi" sender (mirrors ClaudeHi in web/lib/homelab.ts): the daily time or null, the last run, running now.
+class ClaudeHi {
+  ClaudeHi.fromJson(Map<String, dynamic> j)
+      : at = j['at'],
+        lastAt = j['lastAt'],
+        lastOk = j['lastOk'],
+        lastText = j['lastText'] ?? '',
+        running = j['running'] ?? false;
+  final String? at;
+  final int? lastAt;
+  final bool? lastOk;
+  final String lastText; // "said/accounts", e.g. "2/2"
+  final bool running;
+}
+
 class Snapshot {
   Snapshot.fromJson(Map<String, dynamic> j)
       : totalMb = j['totalMb'],
@@ -44,7 +59,8 @@ class Snapshot {
         apps = [for (final a in j['apps']) App.fromJson(a)],
         sessions = [for (final s in j['sessions']) Session.fromJson(s)],
         alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool)],
-        memoryTrend = [for (final v in j['trends']['memory']) (v as num).toDouble()];
+        memoryTrend = [for (final v in j['trends']['memory']) (v as num).toDouble()],
+        claudeHi = j['claudeHi'] == null ? null : ClaudeHi.fromJson(j['claudeHi']);
 
   final int totalMb, systemMb, tempC, diskUsedPct, diskErrors;
   final int? backupAt;
@@ -53,6 +69,7 @@ class Snapshot {
   final List<Session> sessions;
   final List<({String text, int at, bool attention})> alerts;
   final List<double> memoryTrend;
+  final ClaudeHi? claudeHi; // older helpers leave it out
 
   int get freeMb {
     final used = systemMb +

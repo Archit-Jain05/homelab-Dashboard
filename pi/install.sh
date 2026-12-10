@@ -83,6 +83,21 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 U
+# The Claude "hi" sender (Sessions): the script, and a user service that runs it as archit. The helper starts it ("Send
+# hi now") and writes claude-hi.timer for the daily time. Files in archit's home are written as archit.
+install -m 755 "$here/claude-hi" /usr/local/bin/claude-hi
+runuser -u archit -- mkdir -p /home/archit/.config/systemd/user
+runuser -u archit -- tee /home/archit/.config/systemd/user/claude-hi.service >/dev/null <<'U'
+[Unit]
+Description=Say hi from every Claude account (cswap), starting their 5-hour windows
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/claude-hi
+TimeoutStartSec=30min
+U
+runuser -u archit -- env XDG_RUNTIME_DIR=/run/user/1000 systemctl --user daemon-reload || true
+
 systemctl daemon-reload
 systemctl enable homelab-dash-helper homelab-dash-user homelab-dash-web >/dev/null 2>&1
 systemctl restart homelab-dash-helper homelab-dash-user homelab-dash-web

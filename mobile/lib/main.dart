@@ -658,7 +658,57 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       _title('Claude sessions', '${running.isEmpty ? 'None running' : '${running.length} running, using ${size(used)}'}. ${size(d.freeMb)} free${d.lowMemory ? ': stop one first' : ''}.'),
       for (final s in d.sessions) _sessionRow(s),
       if (d.sessions.isEmpty) const Text('No sessions are set up on the Pi.', style: TextStyle(color: muted)),
+      if (d.claudeHi != null) ..._hiSender(d.claudeHi!),
     ];
+  }
+
+  /// Says hi from every Claude account on the Pi so each one's 5-hour window starts: now, or every day at a set time.
+  List<Widget> _hiSender(ClaudeHi hi) {
+    final sending = hi.running || busy == 'claude.hi ';
+    final parts = hi.lastText.split('/');
+    final last = hi.lastAt == null
+        ? "It hasn't run yet."
+        : 'Last run ${ago(hi.lastAt)}: ${hi.lastOk == true ? 'every account said hi (${parts.last})' : '${parts.first} of ${parts.last} accounts said hi; check the logins'}.';
+    return [
+      _section('Start the 5-hour windows'),
+      const Text("Says a short hi from every Claude account on the Pi, so each account's 5-hour window starts counting.", style: TextStyle(color: muted, height: 1.4)),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        onPressed: sending || busy.isNotEmpty ? null : () => _act('claude.hi'),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        icon: _Swap(child: sending ? const _Spinner(key: ValueKey('busy'), color: ground) : const Icon(LucideIcons.send, size: 17, key: ValueKey('send'))),
+        label: Text(sending ? 'Saying hi' : 'Send hi now', style: const TextStyle(fontWeight: FontWeight.w600)),
+      ),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: busy.isNotEmpty ? null : () => _pickHiTime(hi),
+            style: _outline,
+            icon: const Icon(LucideIcons.clock, size: 16),
+            label: Text(hi.at == null ? 'Set a daily time' : 'Every day at ${hi.at}'),
+          ),
+        ),
+        if (hi.at != null) ...[
+          const SizedBox(width: 8),
+          TextButton(onPressed: busy.isNotEmpty ? null : () => _act('claude.schedule', 'off'), style: TextButton.styleFrom(minimumSize: const Size(64, 44)), child: const Text('Turn off')),
+        ],
+      ]),
+      const SizedBox(height: 8),
+      Text('${hi.at == null ? 'Off: no daily time.' : "On (the Pi's time)."} $last', style: const TextStyle(color: muted, fontSize: 12)),
+    ];
+  }
+
+  Future<void> _pickHiTime(ClaudeHi hi) async {
+    final now = hi.at?.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: now == null ? const TimeOfDay(hour: 8, minute: 0) : TimeOfDay(hour: int.parse(now[0]), minute: int.parse(now[1])),
+      helpText: 'Say hi every day at',
+    );
+    if (picked == null || !mounted) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    await _act('claude.schedule', '${two(picked.hour)}:${two(picked.minute)}');
   }
 
   Widget _sessionRow(Session s) => _Row(

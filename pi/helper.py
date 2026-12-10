@@ -76,6 +76,31 @@ def user_systemctl(*args):
     return run(["runuser", "-u", SESSION_USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{SESSION_UID}", "systemctl", "--user", *args])
 
 
+# ---- Claude "hi" sender: claude-hi (as the login user) starts every account's 5-hour window, now or at a daily time ----
+HI_TIMER = f"/home/{SESSION_USER}/.config/systemd/user/claude-hi.timer"
+HI_STATE = f"/home/{SESSION_USER}/.local/state/claude-hi/last"
+HHMM = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+
+def as_user(cmd, content=None):
+    """A fixed command as the login user, so files in its home are written by it, never by root (no symlink tricks)."""
+    p = subprocess.run(["runuser", "-u", SESSION_USER, "--", *cmd], input=content, capture_output=True, text=True, errors="replace", timeout=60)
+    return p.returncode, p.stdout, p.stderr
+
+
+def timer_unit(at):
+    return f"[Unit]\nDescription=Say hi from every Claude account at {at} (homelab dashboard)\n\n[Timer]\nOnCalendar=*-*-* {at}:00\n\n[Install]\nWantedBy=timers.target\n"
+
+
+def claude_hi():
+    at = re.search(r"^OnCalendar=\*-\*-\* ([0-9]{2}:[0-9]{2}):00$", read(HI_TIMER), re.M)
+    last = read(HI_STATE).split()
+    ok = len(last) >= 3 and last[0].isdigit() and last[1] in ("ok", "failed") and re.fullmatch(r"[0-9]+/[0-9]+", last[2])
+    state = user_systemctl("show", "claude-hi.service", "-p", "ActiveState")[1]
+    return {"at": at.group(1) if at else None, "lastAt": int(last[0]) if ok else None, "lastOk": last[1] == "ok" if ok else None,
+            "lastText": last[2] if ok else "", "running": "ActiveState=activating" in state}
+
+
 def sessions():
     names = repos()
     if not names:
@@ -135,7 +160,7 @@ def snapshot():
     trend = list(history) or [r]
     uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
     return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
-            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "alerts": alerts(),
+            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "alerts": alerts(), "claudeHi": claude_hi(),
             "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend]}}
 
 
@@ -171,6 +196,21 @@ def handle(action, target=None, runner=run):
         if target not in repos():
             raise ValueError("unknown project")
         code, out, err = user_systemctl(action.split(".")[1], f"claude-rc@{target}")
+    elif action == "claude.hi":   # the user service runs claude-hi as the login user; this only starts it
+        code, out, err = user_systemctl("start", "--no-block", "claude-hi.service")
+    elif action == "claude.schedule":   # "HH:MM" every day, or "off"
+        if target == "off":
+            user_systemctl("disable", "--now", "claude-hi.timer")
+            code, out, err = as_user(["rm", "-f", HI_TIMER])
+            user_systemctl("daemon-reload")
+        elif isinstance(target, str) and HHMM.match(target):
+            code, out, err = as_user(["tee", HI_TIMER], timer_unit(target))
+            if not code:
+                user_systemctl("daemon-reload")
+                code, out, err = user_systemctl("enable", "--now", "claude-hi.timer")
+                user_systemctl("restart", "claude-hi.timer")   # a changed time takes effect now
+        else:
+            raise ValueError("the time must be HH:MM (24-hour) or off")
     elif action == "backup.run":
         code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
     else:

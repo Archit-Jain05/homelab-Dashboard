@@ -2,3 +2,4 @@
 *.sh text eol=lf
 pi/homelab-dash text eol=lf
 pi/*.py text eol=lf
+pi/claude-hi text eol=lf
