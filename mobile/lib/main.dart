@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,10 +8,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'bento.dart';
 import 'homelab.dart';
 import 'theme.dart';
 
 void main() => runApp(const HomelabApp());
+
+/// Opens an address in the browser, or in the app that owns it. Tests swap it to see what would open.
+Future<bool> Function(Uri) openLink = (u) => launchUrl(u, mode: LaunchMode.externalApplication);
 
 class HomelabApp extends StatelessWidget {
   const HomelabApp({super.key, this.home = const Start()});
@@ -154,103 +159,120 @@ class _SignInState extends State<SignIn> {
     }
   }
 
-  InputDecoration _field(String label, IconData icon, {Widget? suffix}) => InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, size: 18, color: muted),
-        suffixIcon: suffix,
-        filled: true,
-        fillColor: panel,
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: line)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: accent)),
-      );
+  InputDecoration _field(String label, IconData icon, {Widget? suffix}) =>
+      InputDecoration(labelText: label, prefixIcon: Icon(icon, size: 18, color: muted), suffixIcon: suffix);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: _Narrow(
-              child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-                const Row(children: [Icon(LucideIcons.server, size: 22), SizedBox(width: 10), Text('homelab', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600))]),
-                const SizedBox(height: 6),
-                const Text('Sign in to your home server. It is only reachable over Tailscale.', style: TextStyle(color: muted)),
-                const SizedBox(height: 24),
-                TextField(controller: address, keyboardType: TextInputType.url, autocorrect: false, decoration: _field('Server address', LucideIcons.globe)),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: password,
-                  obscureText: !reveal,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  onChanged: (_) => error.isNotEmpty ? setState(() => error = '') : null,
-                  onSubmitted: (_) => _submit(),
-                  decoration: _field('Password', LucideIcons.lock,
-                      suffix: IconButton(
-                          tooltip: reveal ? 'Hide password' : 'Show password',
-                          onPressed: () => setState(() => reveal = !reveal),
-                          icon: Icon(reveal ? LucideIcons.eyeOff : LucideIcons.eye, size: 18, color: muted))),
+  Widget build(BuildContext context) {
+    final wide = isWide(context);
+    final intro = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      const Row(children: [_Mark(size: 44), SizedBox(width: 14), Text('homelab', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: -0.4))]),
+      const SizedBox(height: 14),
+      const Text('Sign in to your home server. It is only reachable over Tailscale.', style: TextStyle(color: muted, fontSize: 15, height: 1.45)),
+      if (wide) ...[
+        const SizedBox(height: 20),
+        for (final (icon, text) in const [
+          (LucideIcons.layoutGrid, 'Health, apps and Claude sessions at a glance'),
+          (LucideIcons.shieldCheck, 'Password, then your authenticator code if it is on'),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(children: [Icon(icon, size: 16, color: accent), const SizedBox(width: 10), Expanded(child: Text(text, style: small))]),
+          ),
+      ],
+    ]);
+    final form = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: address, keyboardType: TextInputType.url, autocorrect: false, decoration: _field('Server address', LucideIcons.globe)),
+      const SizedBox(height: 12),
+      TextField(
+        controller: password,
+        obscureText: !reveal,
+        enableSuggestions: false,
+        autocorrect: false,
+        onChanged: (_) => error.isNotEmpty ? setState(() => error = '') : null,
+        onSubmitted: (_) => _submit(),
+        decoration: _field('Password', LucideIcons.lock,
+            suffix: IconButton(
+                tooltip: reveal ? 'Hide password' : 'Show password',
+                onPressed: () => setState(() => reveal = !reveal),
+                icon: Icon(reveal ? LucideIcons.eyeOff : LucideIcons.eye, size: 18, color: muted))),
+      ),
+      _Reveal(
+        show: needCode,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: TextField(
+            controller: code,
+            keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => error.isNotEmpty ? setState(() => error = '') : null,
+            onSubmitted: (_) => _submit(),
+            decoration: _field('Authenticator code (or a backup code)', LucideIcons.shieldCheck),
+          ),
+        ),
+      ),
+      // a public address behind Cloudflare Access needs a service token (the app can't use Access's sign-in page)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() => showAccess = !showAccess),
+          style: TextButton.styleFrom(foregroundColor: muted, padding: const EdgeInsets.symmetric(horizontal: 4)),
+          icon: Icon(showAccess ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 16),
+          label: const Text('Cloudflare Access (public address)'),
+        ),
+      ),
+      _Reveal(
+        show: showAccess,
+        child: Column(children: [
+          TextField(controller: accessId, autocorrect: false, enableSuggestions: false, decoration: _field('Service token client ID', LucideIcons.idCard)),
+          const SizedBox(height: 12),
+          TextField(controller: accessSecret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: _field('Service token client secret', LucideIcons.keyRound)),
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Only for a public address protected by Cloudflare Access. Leave empty on Tailscale.', style: small),
+          ),
+        ]),
+      ),
+      _Reveal(show: error.isNotEmpty, child: Padding(padding: const EdgeInsets.only(top: 12), child: Text(error, style: const TextStyle(color: bad)))),
+      const SizedBox(height: 18),
+      FilledButton.icon(
+        onPressed: busy ? null : _submit,
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        icon: busy ? const _Spinner(color: ground) : const Icon(LucideIcons.logIn, size: 18),
+        label: Text(busy ? 'Checking' : 'Sign in'),
+      ),
+    ]);
+    return Scaffold(
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - 48)),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? 880 : 440),
+                  // On its side: what this is on the left, the form on the right, so the form never sits below the fold.
+                  child: wide
+                      ? Row(children: [Expanded(child: intro), const SizedBox(width: 56), Expanded(child: form)])
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [intro, const SizedBox(height: 28), form]),
                 ),
-                _Reveal(
-                  show: needCode,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: TextField(
-                      controller: code,
-                      keyboardType: TextInputType.number,
-                      autofillHints: const [AutofillHints.oneTimeCode],
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      onChanged: (_) => error.isNotEmpty ? setState(() => error = '') : null,
-                      onSubmitted: (_) => _submit(),
-                      decoration: _field('Authenticator code (or a backup code)', LucideIcons.shieldCheck),
-                    ),
-                  ),
-                ),
-                // a public address behind Cloudflare Access needs a service token (the app can't use Access's sign-in page)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () => setState(() => showAccess = !showAccess),
-                    style: TextButton.styleFrom(foregroundColor: muted, padding: const EdgeInsets.symmetric(horizontal: 4), minimumSize: const Size(44, 44)),
-                    icon: Icon(showAccess ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 16),
-                    label: const Text('Cloudflare Access (public address)'),
-                  ),
-                ),
-                _Reveal(
-                  show: showAccess,
-                  child: Column(children: [
-                    TextField(controller: accessId, autocorrect: false, enableSuggestions: false, decoration: _field('Service token client ID', LucideIcons.idCard)),
-                    const SizedBox(height: 12),
-                    TextField(controller: accessSecret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: _field('Service token client secret', LucideIcons.keyRound)),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Text('Only for a public address protected by Cloudflare Access. Leave empty on Tailscale.', style: TextStyle(color: muted, fontSize: 12)),
-                    ),
-                  ]),
-                ),
-                _Reveal(show: error.isNotEmpty, child: Padding(padding: const EdgeInsets.only(top: 12), child: Text(error, style: const TextStyle(color: bad)))),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: busy ? null : _submit,
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                  icon: busy ? const _Spinner(color: ground) : const Icon(LucideIcons.logIn, size: 18),
-                  label: Text(busy ? 'Checking' : 'Sign in', style: const TextStyle(fontWeight: FontWeight.w600)),
-                ),
-              ]),
+              ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 const _tabs = [('Overview', LucideIcons.layoutGrid), ('Apps', LucideIcons.box), ('Sessions', LucideIcons.bot), ('Alerts', LucideIcons.bell)];
 
-/// Each app keeps one colour, whatever else is running, so the memory bar never repaints the wrong app.
-const _palette = [accent, Color(0xFFD58CF0), Color(0xFF5AB8FF), Color(0xFF4FD6CF)];
-const _other = Color(0xFF6C6C7C);
-
 Map<String, Color> _colours(List<App> apps) {
   final ids = [for (final a in apps) a.id]..sort();
-  return {for (final (i, id) in ids.indexed) id: _palette[i % _palette.length]};
+  return {for (final (i, id) in ids.indexed) id: series[i % series.length]};
 }
 
 /// How many 5-second readings the live memory graph keeps: six minutes.
@@ -376,7 +398,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     await _widgetCall('update');
   }
 
-  void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+  void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   /// Stopping and restarting interrupt something, so they are confirmed first.
   Future<void> _act(String action, [String? target, String? confirm]) async {
@@ -384,11 +406,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       final yes = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          backgroundColor: panel,
           title: Text('$confirm?'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(confirm)),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(confirm.split(' ').first)),
           ],
         ),
       );
@@ -416,10 +437,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         context,
         MaterialPageRoute<void>(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: Text('Logs of ${app.name}'), backgroundColor: ground),
+            appBar: AppBar(title: Text('Logs of ${app.name}'), backgroundColor: ground, surfaceTintColor: Colors.transparent),
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: SelectableText('${reply['logs']}', style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: muted)),
+              child: SafeArea(top: false, child: SelectableText('${reply['logs']}', style: mono(11.5, weight: 400, color: muted).copyWith(height: 1.5))),
             ),
           ),
         ),
@@ -431,11 +452,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _open(App app) async {
-    // its public address when it has one, else the port on the Pi (Tailscale)
-    final url = app.url != null ? Uri.parse(app.url!) : widget.api.server.replace(scheme: 'http', port: app.port, path: '/');
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication) && mounted) _say('No app can open $url');
+  Future<void> _visit(Uri url) async {
+    if (!await openLink(url) && mounted) _say('No app can open $url');
   }
+
+  /// Its public address when it has one, else its port on the Pi (Tailscale).
+  void _open(App app) => _visit(app.link(widget.api.server)!);
 
   void _go(int i) {
     if (i == tab) return;
@@ -451,16 +473,19 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   /// Pull-to-refresh works on every screen, including "Server down": pulling asks the Pi again straight away.
   Widget _pullable(List<Widget> children, {Key? key}) => Builder(
         key: key,
-        builder: (context) => RefreshIndicator(
-          onRefresh: _refresh,
-          color: ink,
-          backgroundColor: raised,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(20, 14, 20, 28 + MediaQuery.paddingOf(context).bottom),
-            children: children,
-          ),
-        ),
+        builder: (context) {
+          final side = isWide(context) ? 24.0 : 16.0;
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            color: accent,
+            backgroundColor: raised,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(side, 8, side, 28 + MediaQuery.paddingOf(context).bottom),
+              children: children,
+            ),
+          );
+        },
       );
 
   bool _scrolled(UserScrollNotification n) {
@@ -477,36 +502,53 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 
     final pages = [_overview, _apps, _sessions, _alerts];
     final still = MediaQuery.disableAnimationsOf(context);
-    return Scaffold(
-      extendBody: true, // the tab bar floats over the content
-      body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(-0.9, -1.1), radius: 0.8, colors: [Color(0x339696D7), Color(0x00090B09)])),
-        child: SafeArea(
-          bottom: false,
-          child: _Narrow(
-            child: NotificationListener<UserScrollNotification>(
-              onNotification: _scrolled,
-              child: _Switch(
-                child: _pullable(key: ValueKey(tab), [
-                  _top(d),
-                  _Reveal(show: down, child: down ? _downBanner() : const SizedBox.shrink()),
-                  // a stale reading is dimmed, so it never passes for a live one
-                  AnimatedOpacity(
-                    opacity: down ? 0.5 : 1,
-                    duration: still ? Duration.zero : const Duration(milliseconds: 300),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[tab](d)),
-                  ),
-                ]),
+    final badges = [0, d.apps.where((a) => a.state != 'running').length, 0, d.alerts.where((a) => a.attention).length];
+    final rail = hasRail(context);
+    final content = NotificationListener<UserScrollNotification>(
+      onNotification: _scrolled,
+      child: _Switch(
+        child: _pullable(key: ValueKey(tab), [
+          if (rail) const SizedBox(height: 12) else _top(d),
+          _Reveal(show: down, child: down ? _downBanner() : const SizedBox.shrink()),
+          // a stale reading is dimmed, so it never passes for a live one
+          AnimatedOpacity(
+            opacity: down ? 0.5 : 1,
+            duration: still ? Duration.zero : const Duration(milliseconds: 300),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[tab](d)),
+          ),
+        ]),
+      ),
+    );
+
+    // On its side the navigation moves to a rail, and the pages become dashboards that use the width.
+    if (rail) {
+      return Scaffold(
+        body: Row(children: [
+          SafeArea(
+            right: false,
+            child: _Rail(
+              index: tab,
+              onTap: _go,
+              badges: badges,
+              leading: Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 16),
+                child: Column(children: [const _Mark(size: 36), const SizedBox(height: 12), _live(d)]),
               ),
             ),
           ),
-        ),
-      ),
+          const VerticalDivider(width: 1, thickness: 1, color: line),
+          Expanded(child: SafeArea(left: false, bottom: false, child: content)),
+        ]),
+      );
+    }
+    return Scaffold(
+      extendBody: true, // the tab bar floats over the content
+      body: SafeArea(bottom: false, child: content),
       bottomNavigationBar: AnimatedSlide(
         offset: navHidden ? const Offset(0, 1.4) : Offset.zero,
         duration: Duration(milliseconds: navHidden ? 200 : 300),
         curve: navHidden ? Curves.easeInCubic : Curves.easeOutCubic,
-        child: _TabBar(index: tab, onTap: _go, badges: [0, d.apps.where((a) => a.state != 'running').length, 0, d.alerts.where((a) => a.attention).length]),
+        child: _TabBar(index: tab, onTap: _go, badges: badges),
       ),
     );
   }
@@ -515,59 +557,57 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final host = widget.api.server.host;
     final h = MediaQuery.sizeOf(context).height;
     return [
-      SizedBox(height: h * 0.22),
+      SizedBox(height: h * 0.2),
       if (error.isEmpty) ...[
         const Center(child: _Spinner(size: 22)),
         const SizedBox(height: 16),
         const Text('Reading the Pi', textAlign: TextAlign.center, style: TextStyle(color: muted)),
       ] else ...[
-        Icon(down ? LucideIcons.serverOff : LucideIcons.triangleAlert, size: 34, color: warm),
+        Icon(down ? LucideIcons.serverOff : LucideIcons.triangleAlert, size: 34, color: warn),
         const SizedBox(height: 16),
-        Text(down ? 'Server down' : 'Something went wrong', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
+        Text(down ? 'Server down' : 'Something went wrong', textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         const SizedBox(height: 8),
         Text(
           down ? 'Nothing answered at $host. Check that the Pi is on and Tailscale is connected.' : error,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: muted, height: 1.4),
+          style: const TextStyle(color: muted, height: 1.45),
         ),
         const SizedBox(height: 6),
         Text('Pull down to try again. It also retries every ${widget.every.inSeconds} seconds${tried == null ? '' : ', last at ${_clock(tried!)}'}.',
-            textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 12)),
+            textAlign: TextAlign.center, style: small),
         const SizedBox(height: 20),
-        Center(
-          child: OutlinedButton.icon(
-            onPressed: _refresh,
-            style: _outline,
-            icon: const Icon(LucideIcons.refreshCw, size: 16),
-            label: const Text('Try again'),
-          ),
-        ),
+        Center(child: OutlinedButton.icon(onPressed: _refresh, icon: const Icon(LucideIcons.refreshCw, size: 16), label: const Text('Try again'))),
       ],
       const SizedBox(height: 12),
-      Center(child: TextButton.icon(onPressed: widget.onSignOut, icon: const Icon(LucideIcons.logOut, size: 16), label: const Text('Change server or sign out'))),
+      Center(
+        child: TextButton.icon(
+            onPressed: widget.onSignOut, style: TextButton.styleFrom(foregroundColor: muted), icon: const Icon(LucideIcons.logOut, size: 16), label: const Text('Change server or sign out')),
+      ),
     ];
   }
 
-  Widget _top(Snapshot d) {
-    final wrong = d.apps.where((a) => a.state != 'running').length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Row(children: [
-        const Icon(LucideIcons.server, size: 17),
+  /// Whether the readings are live: the light beats once per fresh reading. The apps' state is in the status tile.
+  Widget _live(Snapshot d) => Row(mainAxisSize: MainAxisSize.min, children: [
+        _Dot(color: down ? bad : ok, pulse: d.backupRunning, beat: down ? null : beats),
         const SizedBox(width: 8),
-        const Text('homelab', style: TextStyle(fontWeight: FontWeight.w600)),
-        const Spacer(),
-        _Dot(color: down ? bad : wrong > 0 ? warm : ok, pulse: d.backupRunning, beat: down ? null : beats),
-        const SizedBox(width: 8),
-        Text(down ? 'Offline' : 'Live', style: const TextStyle(color: muted, fontSize: 12)),
-      ]),
-    );
-  }
+        Text(down ? 'Offline' : 'Live', style: small),
+      ]);
+
+  Widget _top(Snapshot d) => SizedBox(
+        height: 48,
+        child: Row(children: [
+          const _Mark(size: 28),
+          const SizedBox(width: 10),
+          const Text('homelab', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          const Spacer(),
+          _live(d),
+        ]),
+      );
 
   Widget _downBanner() => Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: badBg, borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: bad.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(16), border: Border.all(color: bad.withValues(alpha: 0.25))),
         child: Row(children: [
           const Icon(LucideIcons.serverOff, size: 16, color: bad),
           const SizedBox(width: 10),
@@ -576,105 +616,417 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       );
 
   Widget _title(String text, String sub) => Padding(
-        padding: const EdgeInsets.only(bottom: 18),
+        padding: const EdgeInsets.only(top: 4, bottom: 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Semantics(header: true, child: _Ticker(text, style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.3))),
+          Semantics(header: true, child: _Ticker(text, style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4))),
           const SizedBox(height: 4),
-          Text(sub, style: const TextStyle(color: muted)),
+          Text(sub, style: const TextStyle(color: muted, height: 1.4)),
         ]),
       );
 
-  Widget _section(String title, {int? see, String more = 'See all'}) => Padding(
-        padding: const EdgeInsets.only(top: 26, bottom: 4),
+  /// A heading over a group of tiles, with a way to its tab.
+  Widget _section(String title, {String? note, int? see}) => Container(
+        padding: const EdgeInsets.only(top: 20, bottom: 4),
+        constraints: const BoxConstraints(minHeight: 72),
         child: Row(children: [
-          Text(title, style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w500)),
-          const Spacer(),
-          if (see != null) TextButton(onPressed: () => _go(see), style: TextButton.styleFrom(foregroundColor: muted, minimumSize: const Size(44, 36)), child: Text(more)),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text.rich(
+                TextSpan(text: title, children: [if (note != null) TextSpan(text: '   $note', style: small.copyWith(fontFeatures: tnum))]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          if (see != null)
+            TextButton(
+              onPressed: () => _go(see),
+              style: TextButton.styleFrom(foregroundColor: muted, padding: const EdgeInsets.only(left: 12, right: 4)),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [Text('See all'), Icon(LucideIcons.chevronRight, size: 16)]),
+            ),
         ]),
       );
 
-  // ---- Overview: everything at a glance; each section leads to its tab.
+  Widget _group(String title, Widget body, {String? note, int? see}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_section(title, note: note, see: see), body]);
+
+  // ---- Overview: everything at a glance, each group leading to its tab. A grid of tiles; one column upright.
 
   List<Widget> _overview(Snapshot d) {
+    final wide = isWide(context);
+    final width = MediaQuery.sizeOf(context).width;
     final up = d.apps.where((a) => a.state == 'running').length;
-    final sessionsUp = d.sessions.where((s) => s.running).length;
-    final backingUp = d.backupRunning || busy == 'backup.run ';
-    final trend = live.length > 2 ? live : d.memoryTrend;
+    final readings = _readings(d);
+    final apps = _group('Apps', Rows([for (final a in d.apps) _appTile(a)], n: math.max(1, math.min(d.apps.length, !wide ? 2 : width >= 1100 ? 6 : 4))),
+        note: '$up of ${d.apps.length} up', see: 1);
+    final panels = [
+      _group('Claude sessions', _sessionsTile(d), see: 2),
+      _group('Latest alerts', _alertsTile(d.alerts.take(3)), see: 3),
+      if (d.portals.isNotEmpty) _group('Manage', _manage(d.portals), note: 'opens in the browser'),
+      if (d.host != null) _group('Host', _host(d.host!)),
+    ];
+    final signOut = Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Center(
+          child: TextButton.icon(
+              onPressed: widget.onSignOut, icon: const Icon(LucideIcons.logOut, size: 16), label: const Text('Sign out'), style: TextButton.styleFrom(foregroundColor: muted))),
+    );
+    if (!wide) {
+      return [
+        IntrinsicHeight(child: _statusTile(d)),
+        const SizedBox(height: gap),
+        IntrinsicHeight(child: _memoryTile(d)),
+        const SizedBox(height: gap),
+        Rows(readings, n: 2),
+        apps,
+        ...panels,
+        signOut,
+      ];
+    }
     return [
-      _title(d.status == 'All apps are running' ? 'Everything is running' : d.status,
-          '$up of ${d.apps.length} apps up, $sessionsUp Claude ${sessionsUp == 1 ? 'session' : 'sessions'} running'),
-      _Readings(cells: [
-        _Cell('Memory free', size(d.freeMb), d.lowMemory ? 'Low: stop a session' : 'of ${size(d.totalMb)}', good: !d.lowMemory, graph: trend),
-        _Cell('Temperature', '${d.tempC} °C', d.tempC < 60 ? 'Cool' : 'Hot: check the fan', good: d.tempC < 60),
-        _Cell('Storage used', '${d.diskUsedPct}%', d.diskErrors == 0 ? 'No disk errors' : '${d.diskErrors} disk errors', good: d.diskErrors == 0),
-        _Cell('Last backup', backingUp ? 'Running' : ago(d.backupAt), backingUp ? 'In progress' : d.backupAt == null ? 'No backup yet' : d.backupOk ? when(d.backupAt) : 'Finished with errors',
-            good: d.backupAt == null || d.backupOk),
-      ]),
-      const SizedBox(height: 10),
-      Align(
-        alignment: Alignment.centerRight,
-        child: OutlinedButton.icon(
-          onPressed: backingUp || busy.isNotEmpty ? null : () => _act('backup.run'),
-          style: _outline,
-          icon: backingUp ? const _Spinner() : const Icon(LucideIcons.databaseBackup, size: 16),
-          label: Text(backingUp ? 'Backing up' : 'Run backup'),
-        ),
+      IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(flex: 3, child: _statusTile(d)),
+          const SizedBox(width: gap),
+          Expanded(flex: 2, child: _memoryTile(d)),
+        ]),
       ),
-      _section('Memory'),
-      _MemoryBar(d: d),
-      _section('Apps', see: 1),
-      for (final a in d.apps)
-        _Row(
-          dot: _appColour(a.state),
-          name: a.name,
-          detail: a.running ? '${_word(a.state)} · ${size(a.memMb)}' : _word(a.state),
-          detailColour: a.state == 'running' ? muted : _appColour(a.state),
-          trailing: a.state == 'stopped' ? _small('Start', LucideIcons.play, 'app.start ${a.id}', () => _act('app.start', a.id), a.name) : null,
-        ),
-      _section('Claude sessions', see: 2),
-      for (final s in d.sessions) _sessionRow(s),
-      _section('Latest alerts', see: 3),
-      if (d.alerts.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No alerts in the last 14 days.', style: TextStyle(color: muted))),
-      for (final a in d.alerts.take(3)) _alertRow(a),
-      const SizedBox(height: 24),
-      Center(child: TextButton.icon(onPressed: widget.onSignOut, icon: const Icon(LucideIcons.logOut, size: 16), label: const Text('Sign out'), style: TextButton.styleFrom(foregroundColor: muted))),
+      const SizedBox(height: gap),
+      Rows(readings, n: width >= 1100 ? 6 : 3),
+      apps,
+      Masonry(panels),
+      signOut,
     ];
   }
 
-  // ---- Apps: every control.
+  Widget _statusTile(Snapshot d) {
+    final up = d.apps.where((a) => a.state == 'running').length;
+    final sessionsUp = d.sessions.where((s) => s.running).length;
+    final stopped = d.apps.where((a) => a.state == 'stopped').toList();
+    final (word, colour) = down ? ('Offline', bad) : up == d.apps.length ? ('All good', ok) : ('Needs attention', warn);
+    final on = [for (final s in d.services) if (s.active) s.label], off = [for (final s in d.services) if (!s.active) s.label];
+    return Tile(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          _Dot(color: colour),
+          const SizedBox(width: 8),
+          Text(word, style: TextStyle(color: colour, fontSize: 13, fontWeight: FontWeight.w600)),
+        ]),
+        const SizedBox(height: 12),
+        Semantics(
+          header: true,
+          child: _Ticker(d.status == 'All apps are running' ? 'Everything is running' : d.status,
+              style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
+        ),
+        const SizedBox(height: 6),
+        Text('$up of ${d.apps.length} apps up, $sessionsUp Claude ${sessionsUp == 1 ? 'session' : 'sessions'} running', style: const TextStyle(color: muted, height: 1.4)),
+        if (stopped.isNotEmpty && stopped.length <= 2) ...[
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final a in stopped) _small('Start ${a.name}', LucideIcons.play, 'app.start ${a.id}', () => _act('app.start', a.id), a.name),
+          ]),
+        ],
+        const Spacer(),
+        // the services the apps rely on, each state written out
+        if (on.isNotEmpty || off.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 10),
+          if (on.isNotEmpty) _fact(ok, '${_and(on)} running'),
+          if (off.isNotEmpty) _fact(bad, '${_and(off)} stopped'),
+        ],
+      ]),
+    );
+  }
+
+  Widget _fact(Color colour, String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          _Dot(color: colour),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: colour == bad ? small.copyWith(color: bad) : small)),
+        ]),
+      );
+
+  /// The one hero figure: free memory, large. It decides whether another Claude session fits.
+  Widget _memoryTile(Snapshot d) {
+    final free = size(d.freeMb).split(' ');
+    final trend = live.length > 2 ? live : d.memoryTrend;
+    return Tile(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const _Label(LucideIcons.memoryStick, 'Memory free'),
+        const SizedBox(height: 14),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            _Ticker(free.first, style: mono(44, weight: 600, color: d.lowMemory ? bad : ink).copyWith(height: 1, letterSpacing: -1.5)),
+            const SizedBox(width: 8),
+            Text('${free.last} of ${size(d.totalMb)}', style: const TextStyle(color: muted, fontSize: 15, fontFeatures: tnum)),
+          ]),
+        ),
+        const SizedBox(height: 6),
+        Text(d.lowMemory ? 'Low: stop a session before starting another' : '${size(d.usedMb)} in use', style: d.lowMemory ? small.copyWith(color: bad) : small),
+        const Spacer(),
+        const SizedBox(height: 12),
+        SizedBox(height: 34, width: double.infinity, child: ExcludeSemantics(child: CustomPaint(painter: _Trend([(trend, accent)])))),
+        const SizedBox(height: 12),
+        _MemoryBar(d: d),
+      ]),
+    );
+  }
+
+  List<Widget> _readings(Snapshot d) {
+    final backingUp = d.backupRunning || busy == 'backup.run ';
+    final h = d.host, net = d.net, uptime = d.uptimeS;
+    return [
+      _reading(LucideIcons.thermometer, 'Temperature', '${d.tempC} °C', d.tempC < 60 ? 'Cool' : 'Hot: check the fan', alarm: d.tempC >= 60, graph: [(d.tempTrend, accent)]),
+      if (h != null)
+        _reading(LucideIcons.cpu, 'CPU load', '${h.cpuPct}%', '${h.load.isEmpty ? 0 : h.load.first.toStringAsFixed(2)} over ${h.cpus} cores', graph: [(d.loadTrend, accent)]),
+      _reading(LucideIcons.hardDrive, 'Storage used', '${d.diskUsedPct}%',
+          d.diskErrors > 0 ? '${d.diskErrors} disk errors' : d.diskGb == null ? 'No disk errors' : 'of ${d.diskGb} GB, no errors',
+          alarm: d.diskErrors > 0, graph: [(d.diskTrend, accent)]),
+      if (net != null) _reading(LucideIcons.arrowDownUp, 'Network', rate(net.rx), 'in, ${rate(net.tx)} out', graph: [(d.txTrend, muted), (d.rxTrend, accent)]),
+      if (uptime != null)
+        _reading(LucideIcons.power, 'Uptime', span(uptime), 'Since ${when(DateTime.now().millisecondsSinceEpoch ~/ 1000 - uptime)}'),
+      _reading(
+        LucideIcons.databaseBackup,
+        'Last backup',
+        backingUp ? 'Running' : ago(d.backupAt),
+        backingUp ? 'In progress' : d.backupAt == null ? 'No backup yet' : d.backupOk ? when(d.backupAt) : 'Finished with errors',
+        alarm: d.backupAt != null && !d.backupOk,
+        action: OutlinedButton.icon(
+          onPressed: backingUp || busy.isNotEmpty ? null : () => _act('backup.run'),
+          icon: _Swap(child: backingUp ? const _Spinner(key: ValueKey('busy')) : const Icon(LucideIcons.databaseBackup, size: 15, key: ValueKey('idle'))),
+          label: Text(backingUp ? 'Backing up' : 'Run backup'),
+        ),
+      ),
+    ];
+  }
+
+  Widget _reading(IconData icon, String label, String value, String note, {bool alarm = false, List<(List<double>, Color)>? graph, Widget? action}) => Tile(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _Label(icon, label),
+          const SizedBox(height: 12),
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _Ticker(value, style: mono(24, weight: 600), units: const TextStyle(color: muted, fontSize: 14, fontWeight: FontWeight.w500))),
+          const SizedBox(height: 3),
+          Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: alarm ? small.copyWith(color: bad) : small),
+          const Spacer(),
+          if (graph != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(height: 26, width: double.infinity, child: ExcludeSemantics(child: CustomPaint(painter: _Trend(graph)))),
+          ],
+          if (action != null) ...[const SizedBox(height: 12), action],
+        ]),
+      );
+
+  /// One app. A tap opens it (its public address, else its port on the Pi); holding it, or the trailing button on
+  /// the Apps tab, brings up start, stop, restart and logs. One that can't be opened shows those straight away.
+  Widget _appTile(App a, {bool full = false}) {
+    final link = a.link(widget.api.server);
+    final openable = link != null && a.running;
+    final working = busy.startsWith('app.') && busy.endsWith(' ${a.id}');
+    final where = a.url != null ? Uri.parse(a.url!).host : a.port != null ? 'Port ${a.port} on the Pi' : a.protected ? 'Always on' : 'No web page';
+    return Tile(
+      onTap: working ? null : openable ? () => _open(a) : () => _appSheet(a),
+      onLongPress: working ? null : () => _appSheet(a),
+      padding: EdgeInsets.fromLTRB(16, 14, full ? 4 : 14, 14),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              _Dot(color: _appColour(a.state), pulse: working),
+              const SizedBox(width: 10),
+              Expanded(child: Text(a.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500))),
+            ]),
+            const SizedBox(height: 6),
+            _Ticker(_detail(a), style: TextStyle(color: a.state == 'running' ? muted : _appColour(a.state), fontSize: 12.5, fontFeatures: tnum)),
+            const SizedBox(height: 2),
+            Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        if (working)
+          const _Spinner()
+        else if (openable)
+          Icon(LucideIcons.arrowUpRight, size: 20, color: accent, semanticLabel: 'Open ${a.name}'),
+        if (full)
+          IconButton(tooltip: 'Actions for ${a.name}', onPressed: working ? null : () => _appSheet(a), icon: const Icon(LucideIcons.ellipsisVertical, size: 18)),
+      ]),
+    );
+  }
+
+  String _detail(App a) => a.running ? '${_word(a.state)} · ${size(a.memMb)}' : _word(a.state);
+
+  /// Start, stop, restart and logs for one app. Stop and restart still ask first; Tailscale can't be stopped.
+  Future<void> _appSheet(App a) async {
+    final link = a.link(widget.api.server);
+    Widget item(BuildContext c, IconData icon, String label, String value, {String? sub}) => ListTile(
+          leading: Icon(icon, size: 20, color: ink),
+          title: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          subtitle: sub == null ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+          minTileHeight: 56,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          onTap: () => Navigator.pop(c, value),
+        );
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => ListView(shrinkWrap: true, padding: EdgeInsets.fromLTRB(8, 0, 8, 16 + MediaQuery.paddingOf(c).bottom), children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              _Dot(color: _appColour(a.state)),
+              const SizedBox(width: 10),
+              Expanded(child: Text(a.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600))),
+            ]),
+            const SizedBox(height: 4),
+            Text(_detail(a), style: small),
+          ]),
+        ),
+        if (link != null && a.running) item(c, LucideIcons.externalLink, 'Open', 'open', sub: '$link'),
+        if (a.state == 'stopped') item(c, LucideIcons.play, 'Start', 'start'),
+        if (a.state != 'stopped' && !a.protected) item(c, LucideIcons.rotateCw, 'Restart', 'restart'),
+        if (a.running && !a.protected) item(c, LucideIcons.circleStop, 'Stop', 'stop'),
+        item(c, LucideIcons.scrollText, 'Logs', 'logs'),
+        if (a.protected)
+          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('${a.name} keeps the dashboard reachable, so it can\'t be stopped from here.', style: small)),
+      ]),
+    );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case 'open':
+        _open(a);
+      case 'start':
+        await _act('app.start', a.id);
+      case 'restart':
+        await _act('app.restart', a.id, 'Restart ${a.name}');
+      case 'stop':
+        await _act('app.stop', a.id, 'Stop ${a.name}');
+      default:
+        await _logs(a);
+    }
+  }
+
+  /// Rows inside one tile, with hairlines between them.
+  Widget _list(List<Widget> rows, {Widget? empty, Widget? footer}) => Tile(
+        padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (rows.isEmpty && empty != null) Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: empty),
+          for (final (i, r) in rows.indexed) ...[if (i > 0) const Divider(), r],
+          if (footer != null) ...[const Divider(), footer],
+        ]),
+      );
+
+  Widget _sessionsTile(Snapshot d) {
+    final hi = d.claudeHi;
+    return _list(
+      [for (final s in d.sessions) _sessionRow(s)],
+      empty: const Text('No sessions are set up on the Pi.', style: TextStyle(color: muted)),
+      footer: hi == null
+          ? null
+          : InkWell(
+              onTap: () => _go(2),
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(children: [
+                  Icon(LucideIcons.send, size: 15, color: hi.running ? accent : muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      hi.running
+                          ? 'Saying hi from every account'
+                          : '${hi.at == null ? 'Hi sender off' : 'Says hi daily at ${hi.at}'}${hi.lastAt == null ? '' : ', last ${ago(hi.lastAt)} (${hi.lastText})'}',
+                      style: small,
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+    );
+  }
+
+  Widget _alertsTile(Iterable<({String text, int at, bool attention})> alerts) =>
+      _list([for (final a in alerts) _alertRow(a)], empty: const Text('No alerts in the last 14 days.', style: TextStyle(color: muted)));
+
+  /// Links to the sites that run the rest of the setup, by group. Plain Lucide marks: no icons fetched from them.
+  Widget _manage(List<Portal> portals) {
+    final groups = <String, List<Portal>>{};
+    for (final p in portals) {
+      (groups[p.group] ??= []).add(p);
+    }
+    final blocks = [
+      for (final MapEntry(key: group, value: list) in groups.entries)
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (group.isNotEmpty) ...[Text(group, style: small), const SizedBox(height: 8)],
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final p in list)
+              OutlinedButton(
+                onPressed: () => _visit(Uri.parse(p.url)),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(_portalIcon(p.id), size: 16, color: accent),
+                  const SizedBox(width: 8),
+                  Text(p.name),
+                ]),
+              ),
+          ]),
+        ]),
+    ];
+    return Tile(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      // groups side by side when the tile spans a tablet, else one under another
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= 640
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final (i, b) in blocks.indexed) ...[if (i > 0) const SizedBox(width: 16), Expanded(child: b)],
+              ])
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final (i, b) in blocks.indexed) ...[if (i > 0) const SizedBox(height: 14), b],
+              ]),
+      ),
+    );
+  }
+
+  Widget _host(Host h) {
+    final facts = [
+      if (h.name.isNotEmpty) ('Name', h.name),
+      if (h.model.isNotEmpty) ('Model', h.model),
+      if (h.os.isNotEmpty) ('System', h.os),
+      if (h.kernel.isNotEmpty) ('Kernel', h.kernel),
+      ('Processor', '${h.cpus} cores'),
+    ];
+    return Tile(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(children: [
+        for (final (k, v) in facts)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 84, child: Text(k, style: small)),
+              Expanded(child: Text(v, style: k == 'Kernel' ? mono(12.5, weight: 400) : const TextStyle(fontSize: 13.5, height: 1.35))),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  // ---- Apps: every app as a tile to open, with its controls a hold away; then the management sites.
 
   List<Widget> _apps(Snapshot d) {
     final up = d.apps.where((a) => a.state == 'running').length;
+    final width = MediaQuery.sizeOf(context).width;
     return [
-      _title('Apps', '$up of ${d.apps.length} running. Stop and restart ask you to confirm.'),
-      for (final a in d.apps)
-        _Row(
-          dot: _appColour(a.state),
-          name: a.name,
-          detail: a.running ? '${_word(a.state)} · ${size(a.memMb)}${a.protected ? ' · Always on' : ''}' : _word(a.state),
-          detailColour: a.state == 'running' ? muted : _appColour(a.state),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (!(a.running && a.protected))
-              _small(a.state == 'stopped' ? 'Start' : 'Restart', a.state == 'stopped' ? LucideIcons.play : LucideIcons.rotateCw,
-                  a.state == 'stopped' ? 'app.start ${a.id}' : 'app.restart ${a.id}',
-                  () => a.state == 'stopped' ? _act('app.start', a.id) : _act('app.restart', a.id, 'Restart ${a.name}'), a.name),
-            PopupMenuButton<String>(
-              tooltip: 'More for ${a.name}',
-              icon: const Icon(LucideIcons.ellipsisVertical, size: 18, color: muted),
-              color: raised,
-              onSelected: (k) => switch (k) {
-                'open' => _open(a),
-                'logs' => _logs(a),
-                _ => _act('app.stop', a.id, 'Stop ${a.name}'),
-              },
-              itemBuilder: (_) => [
-                if ((a.url != null || a.port != null) && a.running) const PopupMenuItem(value: 'open', child: _MenuItem(LucideIcons.externalLink, 'Open')),
-                const PopupMenuItem(value: 'logs', child: _MenuItem(LucideIcons.scrollText, 'Logs')),
-                if (a.running && !a.protected) const PopupMenuItem(value: 'stop', child: _MenuItem(LucideIcons.circleStop, 'Stop')),
-              ],
-            ),
-          ]),
-        ),
+      _title('Apps', '$up of ${d.apps.length} running. Tap one to open it; hold it or use the menu to start, stop, restart or read its logs.'),
+      Rows([for (final a in d.apps) _appTile(a, full: true)], n: !isWide(context) ? 1 : width >= 1100 ? 3 : 2),
+      if (d.portals.isNotEmpty) _group('Manage', _manage(d.portals), note: 'opens in the browser'),
     ];
   }
 
@@ -685,47 +1037,51 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final used = running.fold<int>(0, (sum, s) => sum + s.memMb);
     return [
       _title('Claude sessions', '${running.isEmpty ? 'None running' : '${running.length} running, using ${size(used)}'}. ${size(d.freeMb)} free${d.lowMemory ? ': stop one first' : ''}.'),
-      for (final s in d.sessions) _sessionRow(s),
-      if (d.sessions.isEmpty) const Text('No sessions are set up on the Pi.', style: TextStyle(color: muted)),
-      if (d.claudeHi != null) ..._hiSender(d.claudeHi!),
+      Masonry([
+        _list([for (final s in d.sessions) _sessionRow(s)], empty: const Text('No sessions are set up on the Pi.', style: TextStyle(color: muted))),
+        if (d.claudeHi != null) _hiSender(d.claudeHi!),
+      ], min: 340),
     ];
   }
 
   /// Says hi from every Claude account on the Pi so each one's 5-hour window starts: now, or every day at a set time.
-  List<Widget> _hiSender(ClaudeHi hi) {
+  Widget _hiSender(ClaudeHi hi) {
     final sending = hi.running || busy == 'claude.hi ';
     final parts = hi.lastText.split('/');
     final last = hi.lastAt == null
         ? "It hasn't run yet."
         : 'Last run ${ago(hi.lastAt)}: ${hi.lastOk == true ? 'every account said hi (${parts.last})' : '${parts.first} of ${parts.last} accounts said hi; check the logins'}.';
-    return [
-      _section('Start the 5-hour windows'),
-      const Text("Says a short hi from every Claude account on the Pi, so each account's 5-hour window starts counting.", style: TextStyle(color: muted, height: 1.4)),
-      const SizedBox(height: 14),
-      FilledButton.icon(
-        onPressed: sending || busy.isNotEmpty ? null : () => _act('claude.hi'),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-        icon: _Swap(child: sending ? const _Spinner(key: ValueKey('busy'), color: ground) : const Icon(LucideIcons.send, size: 17, key: ValueKey('send'))),
-        label: Text(sending ? 'Saying hi' : 'Send hi now', style: const TextStyle(fontWeight: FontWeight.w600)),
-      ),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: busy.isNotEmpty ? null : () => _pickHiTime(hi),
-            style: _outline,
-            icon: const Icon(LucideIcons.clock, size: 16),
-            label: Text(hi.at == null ? 'Set a daily time' : 'Every day at ${hi.at}'),
-          ),
+    return Tile(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(header: true, child: const Text('Start the 5-hour windows', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+        const SizedBox(height: 6),
+        const Text("Says a short hi from every Claude account on the Pi, so each account's 5-hour window starts counting.", style: TextStyle(color: muted, height: 1.4)),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: sending || busy.isNotEmpty ? null : () => _act('claude.hi'),
+          icon: _Swap(child: sending ? const _Spinner(key: ValueKey('busy'), color: ground) : const Icon(LucideIcons.send, size: 17, key: ValueKey('send'))),
+          label: Text(sending ? 'Saying hi' : 'Send hi now'),
         ),
-        if (hi.at != null) ...[
-          const SizedBox(width: 8),
-          TextButton(onPressed: busy.isNotEmpty ? null : () => _act('claude.schedule', 'off'), style: TextButton.styleFrom(minimumSize: const Size(64, 44)), child: const Text('Turn off')),
-        ],
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: busy.isNotEmpty ? null : () => _pickHiTime(hi),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(LucideIcons.clock, size: 16),
+              label: Text(hi.at == null ? 'Set a daily time' : 'Every day at ${hi.at}'),
+            ),
+          ),
+          if (hi.at != null) ...[
+            const SizedBox(width: 8),
+            TextButton(onPressed: busy.isNotEmpty ? null : () => _act('claude.schedule', 'off'), style: TextButton.styleFrom(minimumSize: const Size(64, 48)), child: const Text('Turn off')),
+          ],
+        ]),
+        const SizedBox(height: 10),
+        Text('${hi.at == null ? 'Off: no daily time.' : "On (the Pi's time)."} $last', style: small),
       ]),
-      const SizedBox(height: 8),
-      Text('${hi.at == null ? 'Off: no daily time.' : "On (the Pi's time)."} $last', style: const TextStyle(color: muted, fontSize: 12)),
-    ];
+    );
   }
 
   Future<void> _pickHiTime(ClaudeHi hi) async {
@@ -741,11 +1097,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   Widget _sessionRow(Session s) => _Row(
-        dot: s.starting ? warm : s.running ? ok : edge,
+        dot: s.starting ? warn : s.running ? ok : muted.withValues(alpha: 0.45),
         pulse: s.starting,
         name: s.name,
         detail: s.starting ? 'Starting' : s.running ? 'Running · ${size(s.memMb)}' : 'Stopped',
-        detailColour: s.starting ? warm : muted,
+        detailColour: s.starting ? warn : muted,
         trailing: s.running
             ? _small('Stop', LucideIcons.circleStop, 'session.stop ${s.name}', () => _act('session.stop', s.name, 'Stop ${s.name}'), s.name)
             : _small('Start', LucideIcons.play, 'session.start ${s.name}', () => _act('session.start', s.name), s.name),
@@ -757,20 +1113,20 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final attention = d.alerts.where((a) => a.attention).length;
     return [
       _title('Alerts', d.alerts.isEmpty ? 'Nothing in the last 14 days.' : '${d.alerts.length} in the last 14 days${attention > 0 ? ', $attention worth a look' : ''}. The same alerts go to Discord.'),
-      for (final a in d.alerts) _alertRow(a),
+      // a list of sentences reads best at a sentence's width, not across a tablet
+      Align(alignment: Alignment.topLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: _alertsTile(d.alerts))),
     ];
   }
 
-  Widget _alertRow(({String text, int at, bool attention}) a) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: line))),
+  Widget _alertRow(({String text, int at, bool attention}) a) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
-              width: 22,
-              child: a.attention ? const Icon(LucideIcons.triangleAlert, size: 15, color: warm, semanticLabel: 'Worth a look') : const Icon(LucideIcons.bell, size: 15, color: muted)),
-          Expanded(child: Text(a.text, style: TextStyle(color: a.attention ? warm : ink))),
+              width: 26,
+              child: a.attention ? const Icon(LucideIcons.triangleAlert, size: 16, color: warn, semanticLabel: 'Worth a look') : const Icon(LucideIcons.bell, size: 16, color: muted)),
+          Expanded(child: Text(a.text, style: TextStyle(color: a.attention ? warn : ink, height: 1.35))),
           const SizedBox(width: 10),
-          Text(ago(a.at), style: const TextStyle(color: muted, fontSize: 12)),
+          Text(ago(a.at), style: small),
         ]),
       );
 
@@ -778,32 +1134,56 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final working = busy == key;
     return OutlinedButton.icon(
       onPressed: busy.isNotEmpty ? null : run,
-      style: _outline,
       icon: _Swap(child: working ? const _Spinner(key: ValueKey('busy')) : Icon(icon, size: 15, key: ValueKey(icon))),
-      label: Text(label, semanticsLabel: '$label $name'),
+      label: Text(label, semanticsLabel: label.endsWith(name) ? label : '$label $name'),
     );
   }
 }
 
-final _outline = OutlinedButton.styleFrom(
-  minimumSize: const Size(88, 44),
-  padding: const EdgeInsets.symmetric(horizontal: 12),
-  foregroundColor: ink,
-  backgroundColor: raised,
-  side: const BorderSide(color: edge),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-);
+IconData _portalIcon(String id) => switch (id) {
+      'cloudflare' => LucideIcons.cloud,
+      'zerotrust' => LucideIcons.shieldCheck,
+      'tailscale' => LucideIcons.network,
+      'vercel' => LucideIcons.triangle,
+      'neon' => LucideIcons.database,
+      'github' => LucideIcons.gitBranch,
+      'claude' => LucideIcons.bot,
+      'playconsole' => LucideIcons.play,
+      _ => LucideIcons.externalLink,
+    };
 
-Color _appColour(String state) => state == 'running' ? ok : state == 'unhealthy' ? warm : bad;
+/// "A", "A and B", "A, B and C".
+String _and(List<String> l) => l.length < 2 ? l.join() : '${l.sublist(0, l.length - 1).join(', ')} and ${l.last}';
+
+Color _appColour(String state) => state == 'running' ? ok : state == 'unhealthy' ? warn : bad;
 String _word(String state) => '${state[0].toUpperCase()}${state.substring(1)}';
 
-class _MenuItem extends StatelessWidget {
-  const _MenuItem(this.icon, this.text);
+/// The server mark: the accent server icon on a raised square.
+class _Mark extends StatelessWidget {
+  const _Mark({required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: raised, borderRadius: BorderRadius.circular(size * 0.3), border: Border.all(color: line)),
+        child: Icon(LucideIcons.server, size: size * 0.5, color: accent),
+      );
+}
+
+/// A tile's name: a small icon and a muted label.
+class _Label extends StatelessWidget {
+  const _Label(this.icon, this.text);
   final IconData icon;
   final String text;
 
   @override
-  Widget build(BuildContext context) => Row(children: [Icon(icon, size: 17), const SizedBox(width: 12), Text(text)]);
+  Widget build(BuildContext context) => Row(children: [
+        Icon(icon, size: 15, color: muted),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w500))),
+      ]);
 }
 
 /// One line in a list: a state light, a name, a written state, and an optional control.
@@ -815,57 +1195,19 @@ class _Row extends StatelessWidget {
   final bool pulse;
 
   @override
-  Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: line))),
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
         child: Row(children: [
           _Dot(color: dot, pulse: pulse),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text(name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
-              const SizedBox(height: 1),
-              _Ticker(detail, style: TextStyle(color: detailColour, fontSize: 12)),
+              const SizedBox(height: 2),
+              _Ticker(detail, style: TextStyle(color: detailColour, fontSize: 12.5, fontFeatures: tnum)),
             ]),
           ),
           if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-        ]),
-      );
-}
-
-class _Cell {
-  const _Cell(this.label, this.value, this.note, {required this.good, this.graph});
-  final String label, value, note;
-  final bool good;
-  final List<double>? graph;
-}
-
-/// Four readings in one quiet panel, two by two.
-class _Readings extends StatelessWidget {
-  const _Readings({required this.cells});
-  final List<_Cell> cells;
-
-  Widget _cell(_Cell c) => Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(c.label, style: const TextStyle(color: muted, fontSize: 12)),
-          const SizedBox(height: 3),
-          _Ticker(c.value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
-          Text(c.note, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c.good ? muted : bad, fontSize: 12)),
-          if (c.graph != null) ...[
-            const SizedBox(height: 8),
-            ExcludeSemantics(child: SizedBox(height: 26, width: double.infinity, child: CustomPaint(painter: _Trend(c.graph!)))),
-          ],
-        ]),
-      );
-
-  @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: panel, border: Border.all(color: line), borderRadius: BorderRadius.circular(16)),
-        child: Column(children: [
-          IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _cell(cells[0])), const VerticalDivider(width: 1, color: line), Expanded(child: _cell(cells[1]))])),
-          const Divider(height: 1, color: line),
-          IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _cell(cells[2])), const VerticalDivider(width: 1, color: line), Expanded(child: _cell(cells[3]))])),
         ]),
       );
 }
@@ -882,45 +1224,63 @@ class _MemoryBar extends StatelessWidget {
     final sessions = d.sessions.where((s) => s.running).fold<int>(0, (sum, s) => sum + s.memMb);
     final parts = [
       for (final a in apps) (key: a.id, mb: a.running ? a.memMb : 0, colour: colours[a.id]!),
-      (key: 'system', mb: d.systemMb, colour: _other),
-      (key: 'sessions', mb: sessions, colour: warm),
+      (key: 'system', mb: d.systemMb, colour: systemColour),
+      (key: 'sessions', mb: sessions, colour: sessionsColour),
     ];
     final top = [...d.apps.where((a) => a.running)]..sort((a, b) => b.memMb.compareTo(a.memMb));
     final rest = top.skip(3).fold<int>(0, (sum, a) => sum + a.memMb);
     final still = MediaQuery.disableAnimationsOf(context);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(4),
-        child: Container(
-          height: 8,
-          color: raised,
-          child: LayoutBuilder(builder: (_, box) {
-            final gaps = parts.where((p) => p.mb > 0).length * 2.0;
-            final width = (box.maxWidth - gaps).clamp(0.0, double.infinity);
-            return Row(children: [
-              for (final p in parts)
-                AnimatedContainer(
-                  key: ValueKey(p.key),
-                  duration: still ? Duration.zero : const Duration(milliseconds: 600),
-                  curve: Curves.easeOutCubic,
-                  width: width * p.mb / d.totalMb,
-                  margin: EdgeInsets.only(right: p.mb > 0 ? 2 : 0),
-                  color: p.colour,
-                ),
-            ]);
-          }),
+      ExcludeSemantics(
+        child: TweenAnimationBuilder<List<double>>(
+          tween: _Lerp(end: [for (final p in parts) p.mb.toDouble()]),
+          duration: still ? Duration.zero : const Duration(milliseconds: 600),
+          curve: Curves.easeOutCubic,
+          builder: (_, mbs, _) => SizedBox(height: 8, width: double.infinity, child: CustomPaint(painter: _Bar(mbs, [for (final p in parts) p.colour], d.totalMb))),
         ),
       ),
       const SizedBox(height: 10),
       Wrap(spacing: 14, runSpacing: 6, children: [
         for (final a in top.take(3)) _Key(colours[a.id]!, a.name, size(a.memMb)),
-        if (rest + d.systemMb > 0) _Key(_other, top.length > 3 ? 'System and ${top.length - 3} more' : 'System', size(rest + d.systemMb)),
-        if (sessions > 0) _Key(warm, 'Claude sessions', size(sessions)),
-        _Key(raised, 'Free', size(d.freeMb)),
+        if (rest + d.systemMb > 0) _Key(systemColour, top.length > 3 ? 'System and ${top.length - 3} more' : 'System', size(rest + d.systemMb)),
+        if (sessions > 0) _Key(sessionsColour, 'Claude sessions', size(sessions)),
       ]),
     ]);
   }
+}
+
+/// Moves each slice from where it was to its new size.
+class _Lerp extends Tween<List<double>> {
+  _Lerp({super.end});
+
+  @override
+  List<double> lerp(double t) => begin == null || begin!.length != end!.length ? end! : [for (final (i, e) in end!.indexed) begin![i] + (e - begin![i]) * t];
+}
+
+class _Bar extends CustomPainter {
+  _Bar(this.mbs, this.colours, this.total);
+  final List<double> mbs;
+  final List<Color> colours;
+  final int total;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.clipRRect(RRect.fromRectAndRadius(rect, const Radius.circular(4)));
+    canvas.drawRect(rect, Paint()..color = raised);
+    final width = math.max(0.0, size.width - mbs.where((m) => m >= 1).length * 2);
+    var x = 0.0;
+    for (final (i, mb) in mbs.indexed) {
+      if (mb <= 0) continue;
+      final w = width * mb / total;
+      canvas.drawRect(Rect.fromLTWH(x, 0, w, size.height), Paint()..color = colours[i]);
+      x += w + (mb >= 1 ? 2 : 0);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bar old) => true;
 }
 
 class _Key extends StatelessWidget {
@@ -930,12 +1290,38 @@ class _Key extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 7, height: 7, decoration: BoxDecoration(color: colour, shape: BoxShape.circle, border: Border.all(color: edge, width: colour == raised ? 1 : 0))),
+        Container(width: 7, height: 7, decoration: BoxDecoration(color: colour, shape: BoxShape.circle)),
         const SizedBox(width: 6),
         Text(name, style: const TextStyle(fontSize: 12)),
         const SizedBox(width: 4),
-        Text(value, style: const TextStyle(fontSize: 12, color: muted)),
+        Text(value, style: const TextStyle(fontSize: 12, color: muted, fontFeatures: tnum)),
       ]);
+}
+
+/// On its side: Material's navigation rail, with the same badges as the tab bar.
+class _Rail extends StatelessWidget {
+  const _Rail({required this.index, required this.onTap, required this.badges, required this.leading});
+  final int index;
+  final ValueChanged<int> onTap;
+  final List<int> badges;
+  final Widget leading;
+
+  @override
+  Widget build(BuildContext context) => NavigationRail(
+        selectedIndex: index,
+        onDestinationSelected: onTap,
+        scrollable: true, // a phone on its side has about 400 points of height
+        minWidth: 84,
+        leading: leading,
+        destinations: [
+          for (final (i, (label, icon)) in _tabs.indexed)
+            NavigationRailDestination(
+              icon: Badge(isLabelVisible: badges[i] > 0, label: Text('${badges[i]}'), child: Icon(icon)),
+              label: Text(label, semanticsLabel: badges[i] > 0 ? '$label, ${badges[i]} need attention' : label),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+            ),
+        ],
+      );
 }
 
 /// The floating tab bar: a detached pill above the system bar. One highlight slides to the chosen tab.
@@ -957,10 +1343,10 @@ class _TabBar extends StatelessWidget {
           margin: const EdgeInsets.symmetric(horizontal: 16),
           padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
-            color: side,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: edge),
-            boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 28, offset: Offset(0, 10))],
+            color: surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: line),
+            boxShadow: const [BoxShadow(color: Color(0xB3000000), blurRadius: 28, offset: Offset(0, 10))],
           ),
           child: Stack(children: [
             AnimatedAlign(
@@ -970,7 +1356,7 @@ class _TabBar extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: 1 / _tabs.length,
                 heightFactor: 1,
-                child: DecoratedBox(decoration: BoxDecoration(color: raised, borderRadius: BorderRadius.circular(17))),
+                child: DecoratedBox(decoration: BoxDecoration(color: accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(19))),
               ),
             ),
             Row(children: [
@@ -982,25 +1368,19 @@ class _TabBar extends StatelessWidget {
                     label: badges[i] > 0 ? '$label, ${badges[i]} need attention' : label,
                     excludeSemantics: true,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(17),
+                      borderRadius: BorderRadius.circular(19),
                       onTap: () => onTap(i),
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         AnimatedScale(
                           scale: i == index ? 1.08 : 1,
                           duration: still ? Duration.zero : const Duration(milliseconds: 240),
                           curve: Curves.easeOutCubic,
-                          child: Badge(
-                            isLabelVisible: badges[i] > 0,
-                            backgroundColor: warm,
-                            textColor: ground,
-                            label: Text('${badges[i]}'),
-                            child: Icon(icon, size: 20, color: i == index ? ink : muted),
-                          ),
+                          child: Badge(isLabelVisible: badges[i] > 0, label: Text('${badges[i]}'), child: Icon(icon, size: 20, color: i == index ? accent : muted)),
                         ),
                         const SizedBox(height: 3),
                         AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 200),
-                          style: TextStyle(fontSize: 11.5, color: i == index ? ink : muted, fontWeight: i == index ? FontWeight.w600 : FontWeight.w400),
+                          duration: still ? Duration.zero : const Duration(milliseconds: 200),
+                          style: TextStyle(fontFamily: 'Rubik', fontSize: 11.5, color: i == index ? ink : muted, fontWeight: i == index ? FontWeight.w600 : FontWeight.w400),
                           child: Text(label),
                         ),
                       ]),
@@ -1048,9 +1428,10 @@ class _Swap extends StatelessWidget {
 
 /// A value that rolls in when it changes, so a fresh reading is noticeable without shouting.
 class _Ticker extends StatelessWidget {
-  const _Ticker(this.text, {required this.style});
+  const _Ticker(this.text, {required this.style, this.units});
   final String text;
   final TextStyle style;
+  final TextStyle? units; // when given, words and units are set smaller beside the figures: "41 °C", "12 h 31 min"
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
@@ -1064,7 +1445,15 @@ class _Ticker extends StatelessWidget {
             child: SlideTransition(position: Tween(begin: const Offset(0, 0.45), end: Offset.zero).animate(a), child: child),
           ),
         ),
-        child: Text(text, key: ValueKey(text), style: style),
+        child: units == null || !text.contains(RegExp(r'\d'))
+            ? Text(text, key: ValueKey(text), style: style)
+            : Text.rich(
+                key: ValueKey(text),
+                TextSpan(children: [
+                  for (final m in RegExp(r'\d[\d.,:]*|[^\d]+').allMatches(text)) TextSpan(text: m[0], style: RegExp(r'^\d').hasMatch(m[0]!) ? style : units),
+                ]),
+                style: style,
+              ),
       );
 }
 
@@ -1161,7 +1550,7 @@ class _DotState extends State<_Dot> with TickerProviderStateMixin {
       );
 }
 
-/// Keeps the layout phone-sized and centred on a tablet instead of stretching it across the screen.
+/// Keeps a column phone-sized and centred on a wide screen instead of stretching it across.
 class _Narrow extends StatelessWidget {
   const _Narrow({required this.child});
   final Widget child;
@@ -1184,31 +1573,46 @@ class _Spinner extends StatelessWidget {
       );
 }
 
-/// A thin line of free memory, newest on the right.
+/// Sparklines, newest on the right, sharing one scale. The last series is the main one and gets a soft fill.
 class _Trend extends CustomPainter {
-  _Trend(List<double> values) : values = List.of(values);
-  final List<double> values;
+  _Trend(this.lines);
+  final List<(List<double>, Color)> lines;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (values.length < 2) return; // history is empty right after the Pi restarts
-    final low = values.reduce((a, b) => a < b ? a : b);
-    final high = values.reduce((a, b) => a > b ? a : b);
-    final path = Path();
-    for (final (i, v) in values.indexed) {
-      final x = i * size.width / (values.length - 1);
-      final y = size.height * 0.9 - (v - low) / (high == low ? 1 : high - low) * size.height * 0.8;
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    final all = [for (final (v, _) in lines) ...v];
+    if (all.length < 2) return; // history is empty right after the Pi restarts, and on older helpers
+    final low = all.reduce(math.min), high = all.reduce(math.max);
+    for (final (i, (values, colour)) in lines.indexed) {
+      if (values.length < 2) continue;
+      final path = Path();
+      for (final (k, v) in values.indexed) {
+        final x = k * size.width / (values.length - 1);
+        final y = size.height * 0.9 - (v - low) / (high == low ? 1 : high - low) * size.height * 0.8;
+        k == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+      }
+      if (i == lines.length - 1) {
+        final under = Path.from(path)
+          ..lineTo(size.width, size.height)
+          ..lineTo(0, size.height)
+          ..close();
+        canvas.drawPath(
+            under,
+            Paint()
+              ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [colour.withValues(alpha: 0.18), colour.withValues(alpha: 0)])
+                  .createShader(Offset.zero & size));
+      }
+      canvas.drawPath(
+          path,
+          Paint()
+            ..color = colour
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round);
     }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = accent
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..strokeJoin = StrokeJoin.round);
   }
 
   @override
-  bool shouldRepaint(_Trend old) => old.values.length != values.length || old.values.last != values.last || old.values.first != values.first;
+  bool shouldRepaint(_Trend old) => true; // a few points, repainted only when a reading arrives
 }

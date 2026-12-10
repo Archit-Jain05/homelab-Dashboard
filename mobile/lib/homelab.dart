@@ -20,6 +20,9 @@ class App {
   final int memMb;
   final int? port;
   final String? url; // its public address (the Pi's proxy), if any
+
+  /// Where Open goes: its public address when the proxy has one, else its port on the Pi. Null: nothing to open.
+  Uri? link(Uri server) => url != null ? Uri.parse(url!) : port == null ? null : server.replace(scheme: 'http', port: port, path: '/');
 }
 
 class Session {
@@ -48,30 +51,85 @@ class ClaudeHi {
   final bool running;
 }
 
+/// The Pi itself (mirrors Host in web/lib/homelab.ts). load: the 1, 5 and 15 minute load averages.
+class Host {
+  Host.fromJson(Map<String, dynamic> j)
+      : name = j['name'] ?? '',
+        kernel = j['kernel'] ?? '',
+        os = j['os'] ?? '',
+        model = j['model'] ?? '',
+        cpus = (j['cpus'] as num?)?.toInt() ?? 1,
+        load = _numbers(j['load']);
+  final String name, kernel, os, model;
+  final int cpus;
+  final List<double> load;
+
+  /// How busy the processor is: the last minute's load per core, in percent.
+  int get cpuPct => load.isEmpty ? 0 : (load.first / (cpus < 1 ? 1 : cpus) * 100).round();
+}
+
+/// A system service on the Pi: cloudflared, docker, ssh or smbd.
+class Service {
+  Service.fromJson(Map<String, dynamic> j)
+      : name = j['name'],
+        active = j['active'] == true;
+  final String name;
+  final bool active;
+  String get label => const {'cloudflared': 'Cloudflare tunnel', 'docker': 'Docker', 'ssh': 'SSH', 'smbd': 'File sharing'}[name] ?? name;
+}
+
+/// A management site (Cloudflare, Vercel, Neon, ...), served in the snapshot so the web and the phone share one list.
+class Portal {
+  Portal.fromJson(Map<String, dynamic> j)
+      : id = j['id'],
+        name = j['name'],
+        url = j['url'],
+        group = j['group'] ?? '';
+  final String id, name, url, group;
+}
+
+List<double> _numbers(Object? list) => [for (final v in (list as List?) ?? const []) (v as num).toDouble()];
+
 class Snapshot {
   Snapshot.fromJson(Map<String, dynamic> j)
       : totalMb = j['totalMb'],
         systemMb = j['systemMb'],
         tempC = j['tempC'],
         diskUsedPct = j['diskUsedPct'],
+        diskGb = (j['diskGb'] as num?)?.toInt(),
         diskErrors = j['diskErrors'],
+        uptimeS = (j['uptimeS'] as num?)?.toInt(),
         backupAt = j['backup']['at'],
         backupOk = j['backup']['ok'],
         backupRunning = j['backup']['running'],
         apps = [for (final a in j['apps']) App.fromJson(a)],
         sessions = [for (final s in j['sessions']) Session.fromJson(s)],
         alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool)],
-        memoryTrend = [for (final v in j['trends']['memory']) (v as num).toDouble()],
-        claudeHi = j['claudeHi'] == null ? null : ClaudeHi.fromJson(j['claudeHi']);
+        memoryTrend = _numbers(j['trends']['memory']),
+        tempTrend = _numbers(j['trends']['temp']),
+        diskTrend = _numbers(j['trends']['disk']),
+        loadTrend = _numbers(j['trends']['load']),
+        rxTrend = _numbers(j['trends']['rx']),
+        txTrend = _numbers(j['trends']['tx']),
+        claudeHi = j['claudeHi'] == null ? null : ClaudeHi.fromJson(j['claudeHi']),
+        host = j['host'] == null ? null : Host.fromJson(j['host']),
+        services = [for (final s in (j['services'] as List?) ?? const []) Service.fromJson(s)],
+        net = j['net'] == null ? null : (rx: (j['net']['rxBps'] as num).toInt(), tx: (j['net']['txBps'] as num).toInt()),
+        portals = [for (final p in (j['portals'] as List?) ?? const []) Portal.fromJson(p)];
 
   final int totalMb, systemMb, tempC, diskUsedPct, diskErrors;
-  final int? backupAt;
+  final int? diskGb, uptimeS, backupAt;
   final bool backupOk, backupRunning;
   final List<App> apps;
   final List<Session> sessions;
   final List<({String text, int at, bool attention})> alerts;
-  final List<double> memoryTrend;
-  final ClaudeHi? claudeHi; // older helpers leave it out
+  final List<double> memoryTrend, tempTrend, diskTrend, loadTrend, rxTrend, txTrend; // one reading a minute, oldest first
+  // Older helpers leave these out: null or empty.
+  final ClaudeHi? claudeHi;
+  final Host? host;
+  final List<Service> services;
+  final ({int rx, int tx})? net; // bytes a second, now
+  final List<Portal> portals;
 
   int get freeMb {
     final used = systemMb +
@@ -89,6 +147,17 @@ class Snapshot {
 }
 
 String size(int mb) => mb >= 1000 ? '${(mb / 1024).toStringAsFixed(1)} GB' : '$mb MB';
+
+/// Bytes a second, in words: "860 B/s", "182 kB/s", "1.4 MB/s".
+String rate(num bps) => bps >= 1e6 ? '${(bps / 1e6).toStringAsFixed(1)} MB/s' : bps >= 1000 ? '${(bps / 1000).round()} kB/s' : '${bps.round()} B/s';
+
+/// How long the Pi has been up: "40 min", "12 h 31 min", "3 days 4 h".
+String span(int seconds) {
+  final m = seconds ~/ 60, h = m ~/ 60, d = h ~/ 24;
+  if (d > 0) return '$d ${d == 1 ? 'day' : 'days'} ${h % 24} h';
+  if (h > 0) return '$h h ${m % 60} min';
+  return '$m min';
+}
 
 String when(int? unix) {
   if (unix == null) return 'never';

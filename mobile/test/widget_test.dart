@@ -19,6 +19,24 @@ Map<String, dynamic> snapshot() => {
       'claudeHi': {'at': '08:00', 'lastAt': 1795944258, 'lastOk': true, 'lastText': '2/2', 'running': false},
     };
 
+/// What a current helper sends (as web/dev/fake-helper.mjs): host, services, network, more trends and the portals.
+Map<String, dynamic> full() => snapshot()
+  ..['uptimeS'] = 45060
+  ..['apps'] = [app('n8n', 'running', 300), {...app('immich', 'running', 760), 'port': 2283}, app('money', 'stopped', 0)]
+  ..['host'] = {'name': 'homelab', 'kernel': '7.0.0-1024-raspi', 'os': 'Ubuntu 26.04 LTS', 'model': 'Raspberry Pi 4 Model B Rev 1.5', 'cpus': 4, 'load': [0.42, 0.55, 0.61]}
+  ..['services'] = [{'name': 'cloudflared', 'active': true}, {'name': 'smbd', 'active': false}]
+  ..['net'] = {'rxBps': 182000, 'txBps': 46000}
+  ..['trends'] = {'memory': [1500, 1550], 'temp': [42, 41], 'disk': [5, 5], 'load': [0.3, 0.42], 'rx': [90000, 182000], 'tx': [20000, 46000]}
+  ..['portals'] = [
+    {'id': 'cloudflare', 'name': 'Cloudflare', 'url': 'https://dash.cloudflare.com', 'group': 'Network'},
+    {'id': 'neon', 'name': 'Neon', 'url': 'https://console.neon.tech', 'group': 'Cloud'},
+  ];
+
+Api fakeApi(Map<String, dynamic> snap, [List<Object?>? actions]) => Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      if (r.url.path == '/api/action') actions?.add(jsonDecode(r.body));
+      return http.Response(jsonEncode(r.url.path == '/api/snapshot' ? snap : {}), 200);
+    }));
+
 void main() {
   test('reads a snapshot and counts memory', () {
     final s = Snapshot.fromJson(snapshot());
@@ -122,9 +140,82 @@ void main() {
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
     expect(actions, [{'action': 'session.start', 'target': 'demo-app'}]);
-    await tester.scrollUntilVisible(find.text('Send hi now'), 200);
+    await tester.scrollUntilVisible(find.text('Send hi now'), 200, scrollable: find.byType(Scrollable).last); // the rail scrolls too
     await tester.tap(find.text('Send hi now'));
     await tester.pumpAndSettle();
     expect(actions.last, {'action': 'claude.hi'});
+  });
+
+  test('reads host, services, network, trends and portals, and does without them', () {
+    final s = Snapshot.fromJson(full());
+    expect(s.host!.cpuPct, 11); // 0.42 over 4 cores
+    expect(s.host!.model, 'Raspberry Pi 4 Model B Rev 1.5');
+    expect([for (final v in s.services) '${v.label} ${v.active}'], ['Cloudflare tunnel true', 'File sharing false']);
+    expect(s.net!.rx, 182000);
+    expect(rate(s.net!.rx), '182 kB/s');
+    expect(rate(1400000), '1.4 MB/s');
+    expect(s.loadTrend, [0.3, 0.42]);
+    expect(s.txTrend.last, 46000);
+    expect(s.portals.map((p) => p.group), ['Network', 'Cloud']);
+    expect(s.diskGb, 984);
+    expect(span(s.uptimeS!), '12 h 31 min');
+    expect(span(3 * 86400 + 4 * 3600), '3 days 4 h');
+    // an older helper leaves all of it out
+    final old = Snapshot.fromJson(snapshot()..remove('diskGb'));
+    expect(old.host, isNull);
+    expect(old.net, isNull);
+    expect(old.uptimeS, isNull);
+    expect(old.diskGb, isNull);
+    expect(old.services, isEmpty);
+    expect(old.portals, isEmpty);
+    expect(old.loadTrend, isEmpty);
+  });
+
+  test('an app opens at its public address, else at its port on the Pi', () {
+    final apps = Snapshot.fromJson(full()).apps;
+    final pi = serverUri('homelab.tail1234.ts.net')!;
+    expect(apps[0].link(pi).toString(), 'https://n8n.example.test');
+    expect(apps[1].link(pi).toString(), 'http://homelab.tail1234.ts.net:2283/');
+    expect(App.fromJson({...app('tailscale', 'running', 40), 'port': null}).link(pi), isNull);
+  });
+
+  testWidgets('tapping an app tile opens it; holding a stopped one offers Start', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final opened = <Uri>[];
+    openLink = (u) async {
+      opened.add(u);
+      return true;
+    };
+    final actions = <Object?>[];
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(full(), actions), onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Port 2283 on the Pi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('n8n.example.test'));
+    await tester.tap(find.text('Port 2283 on the Pi'));
+    expect(opened.map((u) => '$u'), ['https://n8n.example.test', 'http://pi:2283/']);
+    await tester.tap(find.text('Stopped').first); // money: nothing to open, so its actions come up
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.text('Open')), findsNothing);
+    expect(find.descendant(of: sheet, matching: find.text('Logs')), findsOneWidget);
+    await tester.tap(find.descendant(of: sheet, matching: find.text('Start')));
+    await tester.pumpAndSettle();
+    expect(actions, [{'action': 'app.start', 'target': 'money'}]);
+  });
+
+  testWidgets('upright keeps the floating tab bar; on its side or on a tablet the navigation is a rail', (tester) async {
+    addTearDown(tester.view.reset);
+    for (final (size, rail) in const [(Size(412, 915), false), (Size(915, 412), true), (Size(1280, 800), true)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(HomelabApp(home: Dashboard(key: ValueKey(size), api: fakeApi(full()), onSignOut: () {}, every: const Duration(hours: 1))));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationRail), rail ? findsOneWidget : findsNothing, reason: '$size');
+      expect(find.text('Overview'), findsOneWidget, reason: '$size');
+      expect(find.text('money is stopped'), findsOneWidget, reason: '$size');
+    }
   });
 }
