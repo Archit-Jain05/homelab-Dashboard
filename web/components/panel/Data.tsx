@@ -99,7 +99,7 @@ export function HomelabProvider({ children }: { children: ReactNode }) {
     async (action: string, target?: string) => {
       const key = `${action} ${target ?? ""}`;
       // stopping and restarting interrupt something: ask for a second click
-      if (/\.(stop|restart)$/.test(action) && armed !== key) return setArmed(key);
+      if (/\.(stop|restart|reboot)$/.test(action) && armed !== key) return setArmed(key);
       setArmed("");
       setBusy(key);
       setNotice("");

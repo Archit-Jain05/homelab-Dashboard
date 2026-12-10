@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Bot, Box, Folder, LayoutGrid, LoaderCircle, LogOut, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Box, Folder, LayoutGrid, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { useHomelab } from "./Data";
 import { NoticeBell, NoticeDrawer, useNotices } from "./Notifications";
+import { AccountButton, AccountDrawer, useAccount } from "./Account";
 import { Dot, headline } from "./ui";
 
 type Item = { label: string; href: string; icon: LucideIcon; badge?: number; warn?: boolean };
@@ -15,12 +16,12 @@ type Item = { label: string; href: string; icon: LucideIcon; badge?: number; war
  * phones and short windows, and a rail with names on wide ones (globals.css, "The frame"). One highlight slides to the page you are on.
  */
 export default function Frame({ children }: { children: ReactNode }) {
-  const { data, error, notice, clearNotice, logout } = useHomelab();
+  const { data, error, notice, clearNotice } = useHomelab();
   const path = usePathname();
   const list = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const [leaving, setLeaving] = useState(false);
   const notes = useNotices();
+  const account = useAccount();
 
   const down = data ? data.apps.filter((a) => a.state !== "running").length : 0;
   const attention = data ? data.alerts.filter((a) => a.attention).length : 0;
@@ -48,7 +49,6 @@ export default function Frame({ children }: { children: ReactNode }) {
   }, [active]);
 
   const status = data ? headline(data, error) : null;
-  const out = () => (setLeaving(true), logout());
   const light = status && (
     <span className="flex items-center" title={status.text}>
       <Dot tone={status.tone} pulse={!!error} />
@@ -68,9 +68,7 @@ export default function Frame({ children }: { children: ReactNode }) {
         {light}
         <span className="ml-auto" />
         <NoticeBell n={notes} />
-        <button type="button" onClick={out} disabled={leaving} className="btn btn-icon" aria-label="Log out" title="Log out">
-          {leaving ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : <LogOut size={16} strokeWidth={1.8} aria-hidden />}
-        </button>
+        <AccountButton a={account} />
       </header>
 
       <nav aria-label="Main" className="rail">
@@ -96,14 +94,14 @@ export default function Frame({ children }: { children: ReactNode }) {
           ))}
         </div>
 
-        <NoticeBell n={notes} className="navlink rail-logout rail-bell relative" label />
-        <button type="button" onClick={out} className="navlink rail-logout" disabled={leaving} title="Log out">
-          {leaving ? <LoaderCircle size={18} className="animate-spin" aria-hidden /> : <LogOut size={18} strokeWidth={1.8} aria-hidden />}
-          <span className="nav-label">Log out</span>
-        </button>
       </nav>
 
       <main id="main" tabIndex={-1} className="main ground">
+        {/* top right on tablets and wider (phones held upright have them in the top bar) */}
+        <div className="mainbar">
+          <NoticeBell n={notes} />
+          <AccountButton a={account} />
+        </div>
         {notice && (
           <div role="alert" className="reveal mx-4 mt-3 flex items-center justify-between gap-3 rounded-2xl border border-bad/30 bg-bad/10 px-4 py-2 text-bad sm:mx-6">
             {notice}
@@ -115,6 +113,7 @@ export default function Frame({ children }: { children: ReactNode }) {
         {children}
       </main>
       <NoticeDrawer n={notes} />
+      <AccountDrawer a={account} />
     </div>
   );
 }

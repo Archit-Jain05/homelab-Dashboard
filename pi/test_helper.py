@@ -1,5 +1,5 @@
 """Run: python3 -m unittest test_helper   (no root, no docker)."""
-import os, tempfile, unittest
+import json, os, tempfile, unittest
 from unittest import mock
 
 import helper
@@ -82,6 +82,27 @@ tailscale0: 9000 9 0 0 0 0 0 0 9000 9 0 0 0 0 0 0
         self.assertEqual(helper.os_name(""), "Linux")
 
 
+class Password(unittest.TestCase):
+    def test_new_hash_new_login_secret_widget_keys_kept(self):
+        import tempfile, base64 as b64
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "auth.json")
+            with open(path, "w") as f:
+                json.dump({"salt": "s", "hash": "h", "secret": "OLD", "totp": "T", "backup": ["x"]}, f)
+            salt, hsh = b64.b64encode(b"s" * 16).decode(), b64.b64encode(b"h" * 32).decode()
+            helper.set_password(f"{salt}:{hsh}", path)
+            with open(path) as f:
+                data = json.load(f)
+            self.assertEqual((data["salt"], data["hash"], data["totp"], data["backup"], data["wsecret"]), (salt, hsh, "T", ["x"], "OLD"))
+            self.assertNotEqual(data["secret"], "OLD")
+            helper.set_password(f"{salt}:{hsh}", path)  # a second change keeps the same widget secret
+            with open(path) as f:
+                self.assertEqual(json.load(f)["wsecret"], "OLD")
+            for bad in ["", "x:y", f"{salt}:{hsh};rm -rf /", f"{salt} {hsh}"]:
+                with self.assertRaises(ValueError):
+                    helper.set_password(bad, path)
+
+
 class Actions(unittest.TestCase):
     def setUp(self):
         self.calls = []
@@ -101,6 +122,10 @@ class Actions(unittest.TestCase):
         self.refuse("app.restart", None)
         self.refuse("app.restart", ["n8n"])
         self.refuse("session.start", "../../etc")
+
+    def test_reboot_is_queued(self):
+        helper.handle("pi.reboot", None, self.runner)
+        self.assertEqual(self.calls, [["systemctl", "--no-block", "reboot"]])
 
     def test_tailscale_cannot_be_stopped(self):
         self.refuse("app.stop", "tailscale")

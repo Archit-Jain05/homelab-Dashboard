@@ -1,6 +1,6 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { authorize, checkPassword, COOKIE, failed, IDLE_MS, locked, makeToken, sameOrigin, sessionCookie, validToken } from "./auth";
+import { authorize, checkPassword, COOKIE, failed, hashPassword, IDLE_MS, locked, makeToken, makeWidgetKey, sameOrigin, sessionCookie, validToken, validWidgetKey } from "./auth";
 
 const salt = randomBytes(16);
 const auth = {
@@ -48,5 +48,19 @@ describe("auth", () => {
     for (let i = 0; i < 5; i++) failed(1000);
     expect(locked(2000)).toBe(true);
     expect(locked(1000 + 300_001)).toBe(false);
+  });
+
+  it("a password change ends logins but keeps widget keys", () => {
+    const old = { ...auth };
+    const token = makeToken(old);
+    const key = makeWidgetKey(old);
+    const { salt, hash } = hashPassword("a brand new password");
+    // what the helper writes: new salt, hash and login secret; the widget secret is the old login secret
+    const changed = { salt, hash, secret: randomBytes(32).toString("base64"), wsecret: old.secret };
+    expect(checkPassword(changed, "a brand new password")).toBe(true);
+    expect(checkPassword(changed, "correct horse battery")).toBe(false);
+    expect(validToken(changed, token)).toBe(false);
+    expect(validWidgetKey(changed, key)).toBe(true);
+    expect(validWidgetKey(changed, makeWidgetKey(changed))).toBe(true);
   });
 });

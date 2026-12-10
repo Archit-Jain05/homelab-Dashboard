@@ -126,7 +126,32 @@ void main() {
     await tester.fling(find.byType(ListView), const Offset(0, 400), 1200);
     await tester.pumpAndSettle();
     expect(find.text('Server down'), findsNothing);
+    expect(find.byTooltip('Notifications, 1 unread'), findsOneWidget); // money is stopped: in the drawer, not a headline
+  });
+
+  testWidgets('the bell opens the notifications, and a notice can be marked read', (tester) async {
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(snapshot()), onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Notifications, 1 unread'));
+    await tester.pumpAndSettle();
     expect(find.text('money is stopped'), findsOneWidget);
+    await tester.tap(find.byTooltip('Mark as read'));
+    await tester.pumpAndSettle();
+    expect(find.text('All read'), findsOneWidget);
+    expect(find.byTooltip('Mark as unread'), findsOneWidget);
+    expect(find.byTooltip('Notifications, none unread'), findsOneWidget);
+  });
+
+  testWidgets('the account button opens account and server settings', (tester) async {
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(full()), onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Account and server'));
+    await tester.pumpAndSettle();
+    for (final t in ['Change password', 'Sign out', 'Raspberry Pi 4 Model B Rev 1.5']) {
+      expect(find.descendant(of: find.byType(Drawer), matching: find.text(t)), findsOneWidget, reason: t);
+    }
+    await tester.scrollUntilVisible(find.text('Reboot the Pi'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
+    expect(find.text('Reboot the Pi'), findsOneWidget);
   });
 
   testWidgets('starting a session sends the action', (tester) async {
@@ -217,7 +242,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NavigationRail), rail ? findsOneWidget : findsNothing, reason: '$size');
       expect(find.text('Overview'), findsOneWidget, reason: '$size');
-      expect(find.text('money is stopped'), findsOneWidget, reason: '$size');
+      expect(find.byTooltip('Notifications, 1 unread'), findsOneWidget, reason: '$size');
+      expect(find.byTooltip('Account and server'), findsOneWidget, reason: '$size');
     }
+  });
+
+  test('notices: problems now first, then alerts; read marks go when the problem does', () {
+    final d = Snapshot.fromJson(snapshot()
+      ..['apps'] = [app('n8n', 'running', 300), app('mm', 'stopped', 0)]
+      ..['services'] = [{'name': 'cloudflared', 'active': false}, {'name': 'smbd', 'active': false}]
+      ..['alerts'] = [{'text': 'Disk trend', 'at': 900, 'attention': true}]);
+    final list = notices(d);
+    expect([for (final n in list) n.text], ['mm is stopped', 'The Cloudflare tunnel is down', 'Disk trend']);
+    expect(list.first.start, 'mm');
+    expect(list.last.tone, 'warn');
+    final read = [for (final n in list) n.id];
+    expect(unread(list, read), 0);
+    final fixed = notices(Snapshot.fromJson(snapshot()..['apps'] = [app('n8n', 'running', 300), app('mm', 'running', 100)]));
+    expect(keepRead(read, fixed), isNot(contains('app:mm:stopped')));
+  });
+
+  test('a wrong current password is an error, not a sign-out', () async {
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async => http.Response('{"error":"Wrong current password"}', 403)));
+    await expectLater(api.changePassword('nope', '', 'a long new password'), throwsA(isA<ApiError>().having((e) => e.message, 'message', 'Wrong current password')));
   });
 }

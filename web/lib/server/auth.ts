@@ -1,11 +1,13 @@
 // Single-user login. The password hash and signing secret live in AUTH_FILE (written by pi/homelab-dash password).
-import { createHmac, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 export const COOKIE = "hd";
 export const DAYS = 30; // the phone app's token
 export const IDLE_MS = 10 * 60_000; // a browser session ends after 10 minutes without use
-type Auth = { salt: string; hash: string; secret: string; totp?: string; backup?: string[] }; // totp, backup: the authenticator (homelab-dash totp)
+// totp, backup: the authenticator (homelab-dash totp). wsecret signs widget keys, so changing the password (a new
+// `secret`: every login ends) leaves the desktop, lock-screen and phone widgets working; older files use `secret`.
+type Auth = { salt: string; hash: string; secret: string; wsecret?: string; totp?: string; backup?: string[] };
 
 export function loadAuth(file = process.env.AUTH_FILE ?? "/etc/homelab-dash/auth.json"): Auth | null {
   try {
@@ -22,7 +24,15 @@ export function checkPassword(auth: Auth, password: string): boolean {
   return same(given, Buffer.from(auth.hash, "base64"));
 }
 
-const sign = (auth: Auth, text: string) => createHmac("sha256", Buffer.from(auth.secret, "base64")).update(text).digest("base64url");
+const hmac = (key: string, text: string) => createHmac("sha256", Buffer.from(key, "base64")).update(text).digest("base64url");
+const sign = (auth: Auth, text: string) => hmac(auth.secret, text);
+const signWidget = (auth: Auth, text: string) => hmac(auth.wsecret ?? auth.secret, text);
+
+/** A new password's salt and scrypt hash, as pi/homelab-dash writes them (the helper stores them as "salt:hash"). */
+export function hashPassword(password: string) {
+  const salt = randomBytes(16);
+  return { salt: salt.toString("base64"), hash: scryptSync(password, salt, 32, { N: 16384, r: 8, p: 1 }).toString("base64") };
+}
 
 export function makeToken(auth: Auth, now = Date.now(), lifetime = DAYS * 86400_000): string {
   const expires = String(now + lifetime);
@@ -43,13 +53,13 @@ export function validToken(auth: Auth | null, token: string | undefined, now = D
 export const WIDGET_DAYS = 365;
 export function makeWidgetKey(auth: Auth, now = Date.now()): string {
   const expires = String(now + WIDGET_DAYS * 86400_000);
-  return `w.${expires}.${sign(auth, `w.${expires}`)}`;
+  return `w.${expires}.${signWidget(auth, `w.${expires}`)}`;
 }
 export function validWidgetKey(auth: Auth | null, key: string | undefined, now = Date.now()): boolean {
   if (!auth || !key) return false;
   const [w, expires, mac, extra] = key.split(".");
   if (w !== "w" || !expires || !mac || extra !== undefined || !(Number(expires) > now)) return false;
-  return same(Buffer.from(mac), Buffer.from(sign(auth, `w.${expires}`)));
+  return same(Buffer.from(mac), Buffer.from(signWidget(auth, `w.${expires}`)));
 }
 
 /** The browser's cookie: short-lived, and only renewed by /api/session when the person is really using the page. */

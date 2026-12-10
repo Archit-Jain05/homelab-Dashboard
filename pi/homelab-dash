@@ -61,6 +61,8 @@ def set_password():
     for k in ("totp", "backup"):   # the authenticator stays on with a new password
         if k in old:
             data[k] = old[k]
+    if old.get("wsecret") or old.get("secret"):   # widget keys keep working: they're signed with their own secret
+        data["wsecret"] = old.get("wsecret") or old["secret"]
     save(data)
     print("password set" + (" (the authenticator stays on)" if "totp" in data else ""))
 

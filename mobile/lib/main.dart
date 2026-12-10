@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -348,11 +349,20 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   DateTime _widgetAt = DateTime(2000); // when the home-screen widget was last asked to read again
   bool _widgetSet = false;
   final live = <double>[]; // free memory at every reading, for a graph that moves between the Pi's minute readings
+  final scaffold = GlobalKey<ScaffoldState>();
+  bool accountOpen = false; // which panel the end drawer holds: the account, or the notifications
+  List<String> read = []; // notification read marks (the same ids as web/lib/notices.ts), kept on this phone
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _store
+        .read(key: 'read')
+        .then((v) {
+          if (v != null && mounted) setState(() => read = List<String>.from(jsonDecode(v)));
+        })
+        .catchError((_) {});
     _refresh();
     timer = Timer.periodic(widget.every, (_) {
       if (visible) _refresh(); // nothing is asked of the Pi while the app is in the background
@@ -388,6 +398,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           data = next;
+          read = keepRead(read, notices(next)); // a problem that clears and comes back is unread again
           error = '';
           down = false;
           downSince = null;
@@ -541,10 +552,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final d = data;
-    if (d == null)
+    if (d == null) {
       return Scaffold(
         body: SafeArea(child: _Narrow(child: _pullable(_waiting()))),
       );
+    }
 
     final pages = [_overview, _apps, _sessions, _alerts];
     final still = MediaQuery.disableAnimationsOf(context);
@@ -567,8 +579,16 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     );
 
     // On its side the navigation moves to a rail, and the pages become dashboards that use the width.
+    final drawer = Drawer(
+      width: math.min(400, MediaQuery.sizeOf(context).width),
+      backgroundColor: surface,
+      shape: const RoundedRectangleBorder(),
+      child: SafeArea(child: accountOpen ? _accountPanel(d) : _noticePanel(d)),
+    );
     if (rail) {
       return Scaffold(
+        key: scaffold,
+        endDrawer: drawer,
         body: Row(
           children: [
             SafeArea(
@@ -579,7 +599,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                 badges: badges,
                 leading: Padding(
                   padding: const EdgeInsets.only(top: 12, bottom: 16),
-                  child: Column(children: [const _Mark(size: 36), const SizedBox(height: 12), _live(d)]),
+                  child: Column(children: [const _Mark(size: 36), const SizedBox(height: 12), _live(d), const SizedBox(height: 8), _bell(d), _accountButton()]),
                 ),
               ),
             ),
@@ -590,6 +610,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       );
     }
     return Scaffold(
+      key: scaffold,
+      endDrawer: drawer,
       extendBody: true, // the tab bar floats over the content
       body: SafeArea(bottom: false, child: content),
       bottomNavigationBar: AnimatedSlide(
@@ -666,9 +688,378 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         const Text('homelab', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         const Spacer(),
         _live(d),
+        const SizedBox(width: 6),
+        _bell(d),
+        _accountButton(),
       ],
     ),
   );
+
+  void _panel(bool account) {
+    setState(() => accountOpen = account);
+    scaffold.currentState?.openEndDrawer();
+  }
+
+  void _saveRead(List<String> next) {
+    setState(() => read = next);
+    unawaited(_store.write(key: 'read', value: jsonEncode(next)).catchError((_) {}));
+  }
+
+  Widget _bell(Snapshot d) {
+    final count = unread(notices(d), read);
+    return IconButton(
+      onPressed: () => _panel(false),
+      tooltip: count == 0 ? 'Notifications, none unread' : 'Notifications, $count unread',
+      icon: Badge(isLabelVisible: count > 0, backgroundColor: accent, textColor: ground, label: Text(count > 9 ? '9+' : '$count'), child: const Icon(LucideIcons.bell, size: 20)),
+    );
+  }
+
+  Widget _accountButton() => IconButton(onPressed: () => _panel(true), tooltip: 'Account and server', icon: const Icon(LucideIcons.circleUserRound, size: 22));
+
+  Widget _panelHead(String title, {Widget? extra, List<Widget> actions = const []}) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 8, 6, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+              if (extra != null) ...[const SizedBox(width: 10), extra],
+            ],
+          ),
+        ),
+        ...actions,
+        IconButton(onPressed: () => Navigator.of(context).pop(), tooltip: 'Close', icon: const Icon(LucideIcons.x, size: 20)),
+      ],
+    ),
+  );
+
+  /// Everything the Pi wants you to see: problems now, then its alerts. Each can be marked read or unread.
+  Widget _noticePanel(Snapshot d) {
+    final list = notices(d);
+    final count = unread(list, read);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _panelHead(
+          'Notifications',
+          extra: Text(count == 0 ? 'All read' : '$count unread', style: small),
+          actions: [
+            IconButton(onPressed: count == 0 ? null : () => _saveRead([for (final n in list) n.id]), tooltip: 'Mark all as read', icon: const Icon(LucideIcons.checkCheck, size: 20)),
+          ],
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: list.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text('Nothing to see. Alerts from the Pi and anything that stops will show up here.', style: TextStyle(color: muted)),
+                )
+              : ListView(padding: const EdgeInsets.symmetric(vertical: 6), children: [for (final n in list) _noticeRow(n, read.contains(n.id))]),
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _go(3);
+              },
+              style: TextButton.styleFrom(foregroundColor: muted),
+              child: const Text('All alerts from the last 14 days'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _noticeRow(Notice n, bool isRead) {
+    final colour = isRead
+        ? muted
+        : n.tone == 'bad'
+        ? bad
+        : n.tone == 'warn'
+        ? warn
+        : ink;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 6, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: AnimatedContainer(
+              duration: still ? Duration.zero : const Duration(milliseconds: 200),
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isRead ? Colors.transparent : accent,
+                border: isRead ? Border.all(color: line) : null,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (n.tone != 'info') ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(LucideIcons.triangleAlert, size: 15, color: colour, semanticLabel: n.now ? 'Problem now' : 'Worth a look'),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(n.text, style: TextStyle(color: colour, height: 1.35)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(n.now ? 'Now' : ago(n.at), style: small, semanticsLabel: '${n.now ? 'Now' : ago(n.at)}${isRead ? '' : ', unread'}'),
+                if (n.start != null) ...[const SizedBox(height: 8), _small('Start', LucideIcons.play, 'app.start ${n.start}', () => _act('app.start', n.start), n.text.split(' is ').first)],
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => _saveRead(
+              isRead
+                  ? [
+                      for (final id in read)
+                        if (id != n.id) id,
+                    ]
+                  : [...read, n.id],
+            ),
+            tooltip: isRead ? 'Mark as unread' : 'Mark as read',
+            icon: Icon(isRead ? LucideIcons.circleDot : LucideIcons.check, size: 18, color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Account (password, authenticator), the server (facts, its web pages, reboot) and signing out.
+  Widget _accountPanel(Snapshot d) {
+    final h = d.host;
+    Widget fact(String k, String v, {bool code = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(k, style: const TextStyle(color: muted)),
+          ),
+          Expanded(
+            child: Text(v, style: code ? mono(13) : null, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    );
+    Widget label(String t) => Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 4),
+      child: Text(t, style: small.copyWith(fontWeight: FontWeight.w500)),
+    );
+    Widget page(String text, String path, IconData icon) => OutlinedButton.icon(
+      onPressed: () => _visit(widget.api.server.replace(path: path)),
+      icon: Icon(icon, size: 15),
+      label: Text(text),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _panelHead('Account'),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+            children: [
+              label('You'),
+              fact('Session', 'Stays signed in for 30 days'),
+              FutureBuilder(
+                future: widget.api.account(),
+                builder: (context, s) {
+                  final on = s.data?.totp == true;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      fact(
+                        'Authenticator',
+                        s.data == null
+                            ? '…'
+                            : on
+                            ? 'On · ${s.data!.backupLeft} backup codes left'
+                            : 'Off',
+                      ),
+                      Text('${on ? 'Asked for after 5 wrong passwords in a row. ' : ''}Set up or reset on the Pi: sudo homelab-dash totp', style: small),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(onPressed: _changePassword, icon: const Icon(LucideIcons.keyRound, size: 15), label: const Text('Change password')),
+              ),
+              label('Server'),
+              if (h != null) ...[fact('Name', h.name, code: true), fact('Model', h.model, code: true), fact('System', h.os, code: true), fact('Kernel', h.kernel, code: true)],
+              if (d.uptimeS != null) fact('Up', span(d.uptimeS!), code: true),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      _go(2);
+                    },
+                    icon: const Icon(LucideIcons.bot, size: 15),
+                    label: const Text('Daily Claude hi'),
+                  ),
+                  page('Widget keys', '/widgets', LucideIcons.layoutGrid),
+                  page('Terminal', '/terminal', LucideIcons.squareTerminal),
+                  page('Files', '/files', LucideIcons.folder),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Tile(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Reboot the Pi'),
+                          SizedBox(height: 2),
+                          Text('Every app stops and starts again. Back in about two minutes.', style: small),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _small('Reboot', LucideIcons.power, 'pi.reboot ', () => _act('pi.reboot', null, 'Reboot the Pi'), 'the Pi'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: OutlinedButton.icon(onPressed: widget.onSignOut, icon: const Icon(LucideIcons.logOut, size: 16), label: const Text('Sign out')),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _changePassword() async {
+    final totp = (await widget.api.account().catchError((_) => (totp: false, backupLeft: 0))).totp;
+    if (!mounted) return;
+    final current = TextEditingController(), code = TextEditingController(), next = TextEditingController(), again = TextEditingController();
+    var problem = '';
+    var saving = false;
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Change password'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: current,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: const InputDecoration(labelText: 'Current password'),
+                ),
+                if (totp) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: code,
+                    keyboardType: TextInputType.number,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    decoration: const InputDecoration(labelText: 'Authenticator code'),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: next,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: const InputDecoration(labelText: 'New password (10 or more)'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: again,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  decoration: const InputDecoration(labelText: 'New password again'),
+                ),
+                const SizedBox(height: 10),
+                Text(problem.isEmpty ? 'Signs out every browser and phone, this one too. Widgets keep working.' : problem, style: problem.isEmpty ? small : small.copyWith(color: bad)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (next.text.length < 10) return set(() => problem = 'The new password needs 10 characters or more.');
+                      if (next.text != again.text) return set(() => problem = 'The two new passwords differ.');
+                      set(() => saving = true);
+                      try {
+                        await widget.api.changePassword(current.text, code.text.trim(), next.text);
+                        if (c.mounted) Navigator.pop(c, true);
+                      } on ServerDown {
+                        set(() {
+                          saving = false;
+                          problem = 'Server down: try again when it answers.';
+                        });
+                      } on ApiError catch (e) {
+                        set(() {
+                          saving = false;
+                          problem = e.message;
+                        });
+                      }
+                    },
+              child: const Text('Change'),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final t in [current, code, next, again]) {
+      t.dispose();
+    }
+    if (changed == true && mounted) {
+      _say('Password changed. Sign in again with the new one.');
+      widget.onSignOut(); // this phone's token ended with the change
+    }
+  }
 
   Widget _downBanner() => Container(
     margin: const EdgeInsets.only(bottom: 12),
@@ -775,33 +1166,22 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       see: 1,
     );
     final panels = [
+      if (!wide && d.services.isNotEmpty) _group('Services', _servicesTile(d)),
       _group('Claude sessions', _sessionsTile(d), see: 2),
       _group('Latest alerts', _alertsTile(d.alerts.take(3)), see: 3),
       if (d.portals.isNotEmpty) _group('Manage', _manage(d.portals), note: 'opens in the browser'),
       if (d.host != null) _group('Host', _host(d.host!)),
     ];
-    final signOut = Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Center(
-        child: TextButton.icon(
-          onPressed: widget.onSignOut,
-          icon: const Icon(LucideIcons.logOut, size: 16),
-          label: const Text('Sign out'),
-          style: TextButton.styleFrom(foregroundColor: muted),
-        ),
-      ),
-    );
     if (!wide) {
-      return [IntrinsicHeight(child: _statusTile(d)), const SizedBox(height: gap), IntrinsicHeight(child: _memoryTile(d)), const SizedBox(height: gap), Rows(readings, n: 2), apps, ...panels, signOut];
+      return [IntrinsicHeight(child: _memoryTile(d)), const SizedBox(height: gap), Rows(readings, n: 2), apps, ...panels];
     }
     return [
       IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(flex: 3, child: _statusTile(d)),
-            const SizedBox(width: gap),
-            Expanded(flex: 2, child: _memoryTile(d)),
+            Expanded(flex: 3, child: _memoryTile(d)),
+            if (d.services.isNotEmpty) ...[const SizedBox(width: gap), Expanded(flex: 2, child: _servicesTile(d, title: true))],
           ],
         ),
       ),
@@ -809,79 +1189,40 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       Rows(readings, n: width >= 1100 ? 6 : 3),
       apps,
       Masonry(panels),
-      signOut,
     ];
   }
 
-  Widget _statusTile(Snapshot d) {
-    final up = d.apps.where((a) => a.state == 'running').length;
-    final sessionsUp = d.sessions.where((s) => s.running).length;
-    final stopped = d.apps.where((a) => a.state == 'stopped').toList();
-    final (word, colour) = down
-        ? ('Offline', bad)
-        : up == d.apps.length
-        ? ('All good', ok)
-        : ('Needs attention', warn);
-    final on = [
-          for (final s in d.services)
-            if (s.active) s.label,
-        ],
-        off = [
-          for (final s in d.services)
-            if (!s.active) s.label,
-        ];
-    return Tile(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _Dot(color: colour),
-              const SizedBox(width: 8),
-              Text(
-                word,
-                style: TextStyle(color: colour, fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-            ],
+  /// The services the apps rely on, each state written out. What's wrong right now is in the notifications (the bell).
+  Widget _servicesTile(Snapshot d, {bool title = false}) => Tile(
+    padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title) ...[
+          const Text(
+            'Services',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: muted),
           ),
-          const SizedBox(height: 12),
-          Semantics(
-            header: true,
-            child: _Ticker(
-              d.status == 'All apps are running' ? 'Everything is running' : d.status,
-              style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4),
+          const SizedBox(height: 8),
+        ],
+        for (final s in d.services)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                _Dot(
+                  color: s.active
+                      ? ok
+                      : const {'cloudflared', 'docker', 'ssh'}.contains(s.name)
+                      ? warn
+                      : muted,
+                ), // file sharing may be off on purpose
+                const SizedBox(width: 10),
+                Expanded(child: Text(s.label)),
+                Text(s.active ? 'Running' : 'Stopped', style: small),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          Text('$up of ${d.apps.length} apps up, $sessionsUp Claude ${sessionsUp == 1 ? 'session' : 'sessions'} running', style: const TextStyle(color: muted, height: 1.4)),
-          if (stopped.isNotEmpty && stopped.length <= 2) ...[
-            const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, children: [for (final a in stopped) _small('Start ${a.name}', LucideIcons.play, 'app.start ${a.id}', () => _act('app.start', a.id), a.name)]),
-          ],
-          const Spacer(),
-          // the services the apps rely on, each state written out
-          if (on.isNotEmpty || off.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            const Divider(),
-            const SizedBox(height: 10),
-            if (on.isNotEmpty) _fact(ok, '${_and(on)} running'),
-            if (off.isNotEmpty) _fact(bad, '${_and(off)} stopped'),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _fact(Color colour, String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      children: [
-        _Dot(color: colour),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(text, style: colour == bad ? small.copyWith(color: bad) : small),
-        ),
       ],
     ),
   );
@@ -1439,9 +1780,6 @@ IconData _portalIcon(String id) => switch (id) {
   'playconsole' => LucideIcons.play,
   _ => LucideIcons.externalLink,
 };
-
-/// "A", "A and B", "A, B and C".
-String _and(List<String> l) => l.length < 2 ? l.join() : '${l.sublist(0, l.length - 1).join(', ')} and ${l.last}';
 
 Color _appColour(String state) => state == 'running'
     ? ok

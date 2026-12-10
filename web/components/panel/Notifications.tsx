@@ -71,59 +71,76 @@ export function NoticeBell({ n, className = "btn btn-icon relative", label = fal
   );
 }
 
-/** The drawer that slides in from the right with everything the Pi wants you to see, each markable read or unread. */
-export function NoticeDrawer({ n }: { n: Notices }) {
-  const { busy, act } = useHomelab();
+/** A panel that slides in from the right over a scrim (notifications, account). Escape, the scrim or the close button
+ *  shut it; focus goes to its close button and back to the button that opened it. */
+export function Sheet({ open, onClose, from, title, id, extra, actions, children, foot }: { open: boolean; onClose: () => void; from: React.RefObject<HTMLElement | null>; title: string; id: string; extra?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; foot?: React.ReactNode }) {
   const panel = useRef<HTMLElement>(null);
-
   useEffect(() => {
-    if (!n.open) return;
+    if (!open) return;
     panel.current?.querySelector<HTMLElement>("[data-first]")?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && n.setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("keydown", key);
     return () => {
       removeEventListener("keydown", key);
-      n.from.current?.focus();
+      from.current?.focus();
     };
-  }, [n.open]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const close = () => n.setOpen(false);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <div aria-hidden className={`drawer-scrim ${n.open ? "is-open" : ""}`} onClick={close} />
-      <aside ref={panel} role="dialog" aria-modal="true" aria-labelledby="notices-title" className={`drawer ${n.open ? "is-open" : ""}`} inert={!n.open}>
+      <div aria-hidden className={`drawer-scrim ${open ? "is-open" : ""}`} onClick={onClose} />
+      <aside ref={panel} role="dialog" aria-modal="true" aria-labelledby={id} className={`drawer ${open ? "is-open" : ""}`} inert={!open}>
         <header className="drawer-head">
-          <h2 id="notices-title" className="font-semibold">
-            Notifications
+          <h2 id={id} className="font-semibold">
+            {title}
           </h2>
-          <span className="text-xs text-muted">{n.count ? `${n.count} unread` : "All read"}</span>
+          {extra}
           <span className="ml-auto flex gap-1">
-            <button type="button" onClick={n.readAll} disabled={!n.count} className="btn btn-icon" aria-label="Mark all as read" title="Mark all as read">
-              <CheckCheck size={16} strokeWidth={1.8} aria-hidden />
-            </button>
-            <button type="button" data-first onClick={close} className="btn btn-icon" aria-label="Close notifications" title="Close">
+            {actions}
+            <button type="button" data-first onClick={onClose} className="btn btn-icon" aria-label={`Close ${title.toLowerCase()}`} title="Close">
               <X size={16} strokeWidth={1.8} aria-hidden />
             </button>
           </span>
         </header>
-
-        {n.list.length ? (
-          <ul className="drawer-list">
-            {n.list.map((item) => (
-              <NoticeRow key={item.id} item={item} read={n.read.includes(item.id)} toggle={() => n.toggle(item.id)} busy={busy} act={act} />
-            ))}
-          </ul>
-        ) : (
-          <p className="drawer-empty text-muted">Nothing to see. Alerts from the Pi and anything that stops will show up here.</p>
-        )}
-
-        <footer className="drawer-foot">
-          <Link href="/alerts" onClick={close} className="tile-more !ml-0">
-            All alerts from the last 14 days
-          </Link>
-        </footer>
+        {children}
+        {foot && <footer className="drawer-foot">{foot}</footer>}
       </aside>
     </>
+  );
+}
+
+/** The drawer with everything the Pi wants you to see, each markable read or unread. */
+export function NoticeDrawer({ n }: { n: Notices }) {
+  const { busy, act } = useHomelab();
+  const close = () => n.setOpen(false);
+  return (
+    <Sheet
+      open={n.open}
+      onClose={close}
+      from={n.from}
+      title="Notifications"
+      id="notices-title"
+      extra={<span className="text-xs text-muted">{n.count ? `${n.count} unread` : "All read"}</span>}
+      actions={
+        <button type="button" onClick={n.readAll} disabled={!n.count} className="btn btn-icon" aria-label="Mark all as read" title="Mark all as read">
+          <CheckCheck size={16} strokeWidth={1.8} aria-hidden />
+        </button>
+      }
+      foot={
+        <Link href="/alerts" onClick={close} className="tile-more !ml-0">
+          All alerts from the last 14 days
+        </Link>
+      }
+    >
+      {n.list.length ? (
+        <ul className="drawer-list">
+          {n.list.map((item) => (
+            <NoticeRow key={item.id} item={item} read={n.read.includes(item.id)} toggle={() => n.toggle(item.id)} busy={busy} act={act} />
+          ))}
+        </ul>
+      ) : (
+        <p className="drawer-empty text-muted">Nothing to see. Alerts from the Pi and anything that stops will show up here.</p>
+      )}
+    </Sheet>
   );
 }
 

@@ -260,9 +260,49 @@ class Api {
   Future<bool> needsCode() async => (await _call('/api/login'))['locked'] == true;
   Future<void> login(String password, [String code = '']) async =>
       token = (await _call('/api/login', body: {'password': password, if (code.isNotEmpty) 'code': code}))['token'];
+  /// The account panel: whether the authenticator is on and how many backup codes are left.
+  Future<({bool totp, int backupLeft})> account() async {
+    final j = await _call('/api/account');
+    return (totp: j['totp'] == true, backupLeft: (j['backupLeft'] as num?)?.toInt() ?? 0);
+  }
+
+  /// Every browser and phone must log in again afterwards (this one included); widget keys keep working.
+  Future<void> changePassword(String current, String code, String next) =>
+      _call('/api/account/password', body: {'current': current, if (code.isNotEmpty) 'code': code, 'next': next});
   /// A read-only key for the home-screen widget: it can read the summary and nothing else.
   Future<String> widgetKey() async => (await _call('/api/widget/key', body: const {}))['key'] as String;
   Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));
   Future<Map<String, dynamic>> action(String action, [String? target]) =>
       _call('/api/action', body: {'action': action, 'target': ?target}, timeout: const Duration(minutes: 6));
 }
+
+/// One line in the notification drawer: something wrong right now ([now]), or an alert the Pi sent.
+/// Mirrors web/lib/notices.ts: the same ids, so a mark means the same thing on both.
+class Notice {
+  const Notice(this.id, this.text, {this.at, this.tone = 'info', this.now = false, this.start});
+  final String id, text;
+  final int? at;
+  final String tone; // bad, warn or info
+  final bool now;
+  final String? start; // a stopped app's id: the drawer offers Start
+}
+
+const _critical = {'cloudflared': 'The Cloudflare tunnel', 'docker': 'Docker', 'ssh': 'SSH'};
+
+/// Problems now first, then the Pi's alerts as they come (newest first).
+List<Notice> notices(Snapshot d) => [
+      for (final a in d.apps)
+        if (a.state != 'running')
+          Notice('app:${a.id}:${a.state}', '${a.name} is ${a.state}', tone: a.state == 'stopped' ? 'bad' : 'warn', now: true, start: a.state == 'stopped' ? a.id : null),
+      for (final s in d.services)
+        if (!s.active && _critical.containsKey(s.name)) Notice('svc:${s.name}', '${_critical[s.name]} is down', tone: 'bad', now: true),
+      if (d.lowMemory) const Notice('mem:low', 'Memory is low', tone: 'warn', now: true),
+      if (d.tempC >= 60) Notice('temp:hot', 'The Pi is hot (${d.tempC} °C)', tone: 'warn', now: true),
+      if (d.diskErrors > 0) Notice('disk:${d.diskErrors}', '${d.diskErrors} disk ${d.diskErrors == 1 ? 'error' : 'errors'} since the last restart', tone: 'bad', now: true),
+      if (d.backupAt != null && !d.backupOk && !d.backupRunning) Notice('backup:${d.backupAt}', 'The last backup failed', at: d.backupAt, tone: 'bad', now: true),
+      for (final a in d.alerts) Notice('alert:${a.at}:${a.text}', a.text, at: a.at, tone: a.attention ? 'warn' : 'info'),
+    ];
+
+/// Read marks for notices that still exist, so a problem that comes back is unread again.
+List<String> keepRead(List<String> read, List<Notice> list) => [for (final id in read) if (list.any((n) => n.id == id)) id];
+int unread(List<Notice> list, List<String> read) => list.where((n) => !read.contains(n.id)).length;

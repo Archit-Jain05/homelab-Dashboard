@@ -385,3 +385,10 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .drawer, .drawer.is-open, .drawer-scrim, .notice, .notice-dot { transition: none; }
   .bell-pop { animation: none; }
 }
+.drawer-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 22px; padding: 14px 18px 18px; }
+.drawer-section { margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
+.mainbar { display: none; }
+@media (min-width: 640px), (orientation: landscape) and (max-height: 520px) {
+  .mainbar { display: flex; justify-content: flex-end; gap: 4px; padding: 12px 20px 0; }
+  .mainbar + .page { padding-top: 4px; }
+}

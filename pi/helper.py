@@ -5,7 +5,7 @@ Listens on a unix socket and answers ONE JSON line per connection: {"action": ..
 Only the actions in handle() exist, targets must be names it discovered itself, and nothing is passed to a shell.
 Standard library only.
 """
-import collections, glob, grp, json, os, re, shutil, socket, socketserver, subprocess, threading, time
+import base64, collections, glob, grp, json, os, re, secrets, shutil, socket, socketserver, subprocess, threading, time
 
 SOCKET = os.environ.get("HELPER_SOCKET", "/run/homelab-dash/helper.sock")
 GROUP = "homelab-dash"
@@ -14,6 +14,8 @@ SESSION_USER, SESSION_UID = "archit", 1000
 NAMES = {"big-bear-immich": "Immich", "big-bear-nextcloud": "Nextcloud", "n8n": "n8n", "tailscale": "Tailscale", "moneymind": "MoneyMind"}
 LINK_PORTS = {"big-bear-immich": 2283, "big-bear-nextcloud": 7580, "n8n": 5678}
 PROXY_CONF = "/opt/stacks/proxy/nginx.conf"  # the public addresses (pi/proxy), when the proxy is installed
+AUTH_FILE = os.environ.get("AUTH_FILE", "/etc/homelab-dash/auth.json")
+SALT_HASH = re.compile(r"^([A-Za-z0-9+/]{22}==):([A-Za-z0-9+/]{43}=)$")  # base64 of a 16-byte salt and a 32-byte scrypt hash
 PROTECTED = {"tailscale"}  # stopping or restarting it would cut off the dashboard itself
 history = collections.deque(maxlen=60)  # one reading a minute, memory only (no disk writes)
 SERVICES = ["cloudflared", "docker", "ssh", "smbd"]  # system services shown on the dashboard (read only)
@@ -244,6 +246,25 @@ def cached_snapshot():
         return cache["data"]
 
 
+def set_password(target, path=None):
+    """The dashboard's "change password": store the new salt and hash (the web server hashed it; the password never
+    comes here) and a new login secret, so every session and phone token ends. Widget keys keep their own secret."""
+    path = path or AUTH_FILE
+    m = SALT_HASH.match(target or "")
+    if not m:
+        raise ValueError("bad password hash")
+    with open(path) as f:
+        old = json.load(f)
+    data = dict(old, salt=m.group(1), hash=m.group(2), secret=base64.b64encode(secrets.token_bytes(32)).decode(),
+                wsecret=old.get("wsecret") or old["secret"])
+    fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f)
+    if os.geteuid() == 0:
+        os.chown(path + ".tmp", 0, grp.getgrnam(GROUP).gr_gid)
+    os.replace(path + ".tmp", path)
+
+
 def handle(action, target=None, runner=run):
     if action == "snapshot":
         return cached_snapshot()
@@ -279,6 +300,11 @@ def handle(action, target=None, runner=run):
             raise ValueError("the time must be HH:MM (24-hour) or off")
     elif action == "backup.run":
         code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
+    elif action == "pi.reboot":   # queued, so the answer gets back before the network goes
+        code, out, err = runner(["systemctl", "--no-block", "reboot"], 30)
+    elif action == "auth.password":
+        set_password(target)
+        code, out, err = 0, "", ""
     else:
         raise ValueError("unknown action")
     cache["gen"] += 1

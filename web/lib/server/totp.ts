@@ -53,6 +53,12 @@ function store(s: State) {
   } catch {}
 }
 
+/** Backup codes not used yet. */
+export const backupLeft = (auth: { backup?: string[] }) => {
+  const used = load().used;
+  return (auth.backup ?? []).filter((h) => !used.includes(h)).length;
+};
+
 /** With the authenticator on, this many wrong passwords in a row lock the password login until a code unlocks it. */
 export const LOCK_AFTER = 5;
 export const passwordLocked = (auth: { totp?: string }) => !!auth.totp && (load().fails ?? 0) >= LOCK_AFTER;
