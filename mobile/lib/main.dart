@@ -109,6 +109,8 @@ class _SignInState extends State<SignIn> {
   late final accessId = TextEditingController(text: widget.access.id);
   late final accessSecret = TextEditingController(text: widget.access.secret);
   late bool showAccess = widget.access.isSet;
+  final code = TextEditingController();
+  bool needCode = false; // the server asks for an authenticator code too
   String error = '';
   bool busy = false;
   bool reveal = false;
@@ -119,6 +121,7 @@ class _SignInState extends State<SignIn> {
     password.dispose();
     accessId.dispose();
     accessSecret.dispose();
+    code.dispose();
     super.dispose();
   }
 
@@ -131,7 +134,16 @@ class _SignInState extends State<SignIn> {
     });
     try {
       final api = Api(uri, access: AccessToken(accessId.text.trim(), accessSecret.text.trim()));
-      await api.login(password.text);
+      if (!needCode && await api.needsCode()) {
+        if (mounted) {
+          setState(() {
+            needCode = true;
+            error = 'Enter the 6-digit code from your authenticator app.';
+          });
+        }
+        return;
+      }
+      await api.login(password.text, code.text.trim());
       await widget.onSignedIn(api, address.text.trim());
     } on ServerDown {
       if (mounted) setState(() => error = 'Server down: nothing answered at ${uri.host}. Is Tailscale on?');
@@ -176,6 +188,22 @@ class _SignInState extends State<SignIn> {
                           tooltip: reveal ? 'Hide password' : 'Show password',
                           onPressed: () => setState(() => reveal = !reveal),
                           icon: Icon(reveal ? LucideIcons.eyeOff : LucideIcons.eye, size: 18, color: muted))),
+                ),
+                _Reveal(
+                  show: needCode,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: TextField(
+                      controller: code,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onChanged: (_) => error.isNotEmpty ? setState(() => error = '') : null,
+                      onSubmitted: (_) => _submit(),
+                      decoration: _field('Authenticator code (or a backup code)', LucideIcons.shieldCheck),
+                    ),
+                  ),
                 ),
                 // a public address behind Cloudflare Access needs a service token (the app can't use Access's sign-in page)
                 Align(

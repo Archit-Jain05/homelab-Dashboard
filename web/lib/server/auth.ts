@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 export const COOKIE = "hd";
 export const DAYS = 30; // the phone app's token
 export const IDLE_MS = 10 * 60_000; // a browser session ends after 10 minutes without use
-type Auth = { salt: string; hash: string; secret: string };
+type Auth = { salt: string; hash: string; secret: string; totp?: string; backup?: string[] }; // totp, backup: the authenticator (homelab-dash totp)
 
 export function loadAuth(file = process.env.AUTH_FILE ?? "/etc/homelab-dash/auth.json"): Auth | null {
   try {

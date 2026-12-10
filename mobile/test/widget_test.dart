@@ -66,6 +66,18 @@ void main() {
     await expectLater(blocked.snapshot(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('Cloudflare Access'))));
   });
 
+  test('asks whether a code is needed, and sends it with the password', () async {
+    final seen = <http.Request>[];
+    final api = Api(serverUri('pi')!, client: MockClient((r) async {
+      seen.add(r);
+      return http.Response(r.method == 'GET' ? '{"totp":true}' : '{"token":"t1"}', 200);
+    }));
+    expect(await api.needsCode(), isTrue);
+    await api.login('a long password', '123456');
+    expect(jsonDecode(seen.last.body), {'password': 'a long password', 'code': '123456'});
+    expect(api.token, 't1');
+  });
+
   test('no answer in time means the server is down', () async {
     final api = Api(serverUri('pi')!, token: 't', readTimeout: const Duration(milliseconds: 50), client: MockClient((r) async {
       await Future<void>.delayed(const Duration(seconds: 2));

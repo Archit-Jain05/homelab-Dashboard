@@ -11,6 +11,14 @@ export default function Login() {
   const [error, setError] = useState("");
   const [length, setLength] = useState(0);
   const [shown, setShown] = useState(false);
+  const [needCode, setNeedCode] = useState(false); // the authenticator is on (homelab-dash totp)
+
+  useEffect(() => {
+    fetch("/api/login")
+      .then((r) => r.json())
+      .then((b) => setNeedCode(!!b?.totp))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (location.search.includes("expired")) setError("You were logged out after 10 minutes of no use. Log in again.");
@@ -27,8 +35,9 @@ export default function Login() {
     e.preventDefault();
     setState("busy");
     setError("");
-    const password = new FormData(e.currentTarget).get("password");
-    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, client: "web" }) }).catch(() => null);
+    const form = new FormData(e.currentTarget);
+    const password = form.get("password"), code = form.get("code") ?? "";
+    const res = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, code, client: "web" }) }).catch(() => null);
     if (res?.ok) {
       setState("open");
       return void setTimeout(() => location.assign("/"), 500);
@@ -64,6 +73,19 @@ export default function Login() {
               {shown ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
+          {needCode && (
+            <input
+              name="code"
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={12}
+              aria-label="Code from your authenticator app, or a backup code"
+              placeholder="6-digit code"
+              onChange={() => setError("")}
+              className="reveal min-h-10 w-full rounded-lg border border-edge bg-panel px-3 text-center text-[15px] tracking-[0.3em] text-ink placeholder:tracking-normal placeholder:text-muted pointer-coarse:min-h-11 pointer-coarse:text-base"
+            />
+          )}
           <button type="submit" disabled={busy} className="btn btn-solid !min-h-10 pointer-coarse:!min-h-11">
             <LockOpen size={15} aria-hidden /> {state === "busy" ? "Checking" : state === "open" ? "Unlocked" : "Unlock"}
           </button>

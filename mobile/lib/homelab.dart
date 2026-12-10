@@ -178,7 +178,10 @@ class Api {
     return data;
   }
 
-  Future<void> login(String password) async => token = (await _call('/api/login', body: {'password': password}))['token'];
+  /// Whether the server asks for an authenticator code after the password (homelab-dash totp on the Pi).
+  Future<bool> needsCode() async => (await _call('/api/login'))['totp'] == true;
+  Future<void> login(String password, [String code = '']) async =>
+      token = (await _call('/api/login', body: {'password': password, if (code.isNotEmpty) 'code': code}))['token'];
   /// A read-only key for the home-screen widget: it can read the summary and nothing else.
   Future<String> widgetKey() async => (await _call('/api/widget/key', body: const {}))['key'] as String;
   Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));

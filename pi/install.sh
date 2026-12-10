@@ -69,6 +69,9 @@ Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WorkingDirectory=/opt/homelab-dash/web
 ExecStart=/usr/bin/node server.js
 DynamicUser=yes
+# where used authenticator and backup codes are remembered (each works once)
+StateDirectory=homelab-dash-web
+Environment=STATE_DIR=/var/lib/homelab-dash-web
 SupplementaryGroups=homelab-dash
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
