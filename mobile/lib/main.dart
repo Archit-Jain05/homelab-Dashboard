@@ -115,7 +115,7 @@ class _SignInState extends State<SignIn> {
   late final accessSecret = TextEditingController(text: widget.access.secret);
   late bool showAccess = widget.access.isSet;
   final code = TextEditingController();
-  bool needCode = false; // the server asks for an authenticator code too
+  bool needCode = false; // 5 wrong passwords locked the login: the server wants an authenticator code too
   String error = '';
   bool busy = false;
   bool reveal = false;
@@ -143,7 +143,7 @@ class _SignInState extends State<SignIn> {
         if (mounted) {
           setState(() {
             needCode = true;
-            error = 'Enter the 6-digit code from your authenticator app.';
+            error = '5 wrong passwords locked the login. Enter the 6-digit code from your authenticator app too.';
           });
         }
         return;
@@ -153,7 +153,14 @@ class _SignInState extends State<SignIn> {
     } on ServerDown {
       if (mounted) setState(() => error = 'Server down: nothing answered at ${uri.host}. Is Tailscale on?');
     } on ApiError catch (e) {
-      if (mounted) setState(() => error = e.message);
+      // that wrong password may have been the one that locked the login: ask again so the code field shows
+      final lockedNow = await Api(uri, access: AccessToken(accessId.text.trim(), accessSecret.text.trim())).needsCode().catchError((_) => needCode);
+      if (mounted) {
+        setState(() {
+          needCode = lockedNow;
+          error = e.message;
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

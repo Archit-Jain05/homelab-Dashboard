@@ -33,9 +33,10 @@ export const backupHash = (code: string) => createHash("sha256").update(code.rep
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-type State = { last: number; used: string[] }; // the newest step a code was accepted for; backup codes already used
+// fails: wrong passwords in a row since the last good login or unlock (kept on disk, so a restart doesn't clear a lock)
+type State = { last: number; used: string[]; fails?: number }; // the newest step a code was accepted for; backup codes already used
 const DIR = process.env.STATE_DIR ?? "/var/lib/homelab-dash-web";
-let memory: State = { last: 0, used: [] }; // when the state folder can't be written (development), memory only
+let memory: State = { last: 0, used: [], fails: 0 }; // when the state folder can't be written (development), memory only
 function load(): State {
   try {
     return { ...memory, ...JSON.parse(readFileSync(/*turbopackIgnore: true*/ `${DIR}/2fa.json`, "utf8")) };
@@ -51,6 +52,21 @@ function store(s: State) {
     renameSync(`${DIR}/2fa.json.tmp`, `${DIR}/2fa.json`);
   } catch {}
 }
+
+/** With the authenticator on, this many wrong passwords in a row lock the password login until a code unlocks it. */
+export const LOCK_AFTER = 5;
+export const passwordLocked = (auth: { totp?: string }) => !!auth.totp && (load().fails ?? 0) >= LOCK_AFTER;
+/** Counts a wrong password; true when that locked the login. */
+export function passwordFailed(auth: { totp?: string }): boolean {
+  if (!auth.totp) return false;
+  const s = load();
+  store({ ...s, fails: (s.fails ?? 0) + 1 });
+  return (s.fails ?? 0) + 1 >= LOCK_AFTER;
+}
+export const clearFails = () => {
+  const s = load();
+  if (s.fails) store({ ...s, fails: 0 });
+};
 
 /** True when `code` is the current authenticator code (one step either side for clock drift) not used before, or an
  *  unused backup code. Either way it is then used up. */

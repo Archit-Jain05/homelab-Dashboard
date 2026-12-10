@@ -37,4 +37,21 @@ describe("authenticator", () => {
     expect(secondFactorOk(auth, "a1b2c3d4e5")).toBe(false);
     expect(secondFactorOk(auth, "ffffff-fffff")).toBe(false);
   });
+
+  it("locks the password login after 5 wrong passwords in a row, until a code unlocks it", async () => {
+    const { passwordFailed, passwordLocked, clearFails } = await import("./totp");
+    const auth = { totp: SECRET };
+    for (let i = 1; i < 5; i++) expect(passwordFailed(auth)).toBe(false);
+    expect(passwordLocked(auth)).toBe(false);
+    expect(passwordFailed(auth)).toBe(true);
+    expect(passwordLocked(auth)).toBe(true);
+    vi.resetModules(); // survives a restart: the count is on disk
+    const again = await import("./totp");
+    expect(again.passwordLocked(auth)).toBe(true);
+    again.clearFails();
+    expect(again.passwordLocked(auth)).toBe(false);
+    expect(passwordLocked({})).toBe(false); // no authenticator: never locked this way
+    expect(passwordFailed({})).toBe(false);
+    clearFails();
+  });
 });

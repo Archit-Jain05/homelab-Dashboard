@@ -11,12 +11,16 @@ export default function Login() {
   const [error, setError] = useState("");
   const [length, setLength] = useState(0);
   const [shown, setShown] = useState(false);
-  const [needCode, setNeedCode] = useState(false); // the authenticator is on (homelab-dash totp)
+  const [needCode, setNeedCode] = useState(false); // 5 wrong passwords locked the login: a code must come with the password
 
   useEffect(() => {
     fetch("/api/login")
       .then((r) => r.json())
-      .then((b) => setNeedCode(!!b?.totp))
+      .then((b) => {
+        if (!b?.locked) return;
+        setNeedCode(true);
+        setError("5 wrong passwords in a row locked the login. Enter the code from your authenticator app with your password.");
+      })
       .catch(() => {});
   }, []);
 
@@ -42,7 +46,9 @@ export default function Login() {
       setState("open");
       return void setTimeout(() => location.assign("/"), 500);
     }
-    setError((await res?.json().catch(() => null))?.error ?? "Cannot reach the server. Check that Tailscale is on, then try again.");
+    const body = await res?.json().catch(() => null);
+    if (body && "locked" in body) setNeedCode(!!body.locked);
+    setError(body?.error ?? "Cannot reach the server. Check that Tailscale is on, then try again.");
     setState("error");
   }
 

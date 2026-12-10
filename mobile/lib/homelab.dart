@@ -256,7 +256,8 @@ class Api {
   }
 
   /// Whether the server asks for an authenticator code after the password (homelab-dash totp on the Pi).
-  Future<bool> needsCode() async => (await _call('/api/login'))['totp'] == true;
+  /// True when 5 wrong passwords in a row locked the login: then an authenticator code must come with the password.
+  Future<bool> needsCode() async => (await _call('/api/login'))['locked'] == true;
   Future<void> login(String password, [String code = '']) async =>
       token = (await _call('/api/login', body: {'password': password, if (code.isNotEmpty) 'code': code}))['token'];
   /// A read-only key for the home-screen widget: it can read the summary and nothing else.

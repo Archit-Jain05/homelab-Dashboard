@@ -93,12 +93,14 @@ void main() {
     final seen = <http.Request>[];
     final api = Api(serverUri('pi')!, client: MockClient((r) async {
       seen.add(r);
-      return http.Response(r.method == 'GET' ? '{"totp":true}' : '{"token":"t1"}', 200);
+      return http.Response(r.method == 'GET' ? '{"totp":true,"locked":true}' : '{"token":"t1"}', 200);
     }));
     expect(await api.needsCode(), isTrue);
     await api.login('a long password', '123456');
     expect(jsonDecode(seen.last.body), {'password': 'a long password', 'code': '123456'});
     expect(api.token, 't1');
+    final open = Api(serverUri('pi')!, client: MockClient((r) async => http.Response('{"totp":true,"locked":false}', 200)));
+    expect(await open.needsCode(), isFalse); // authenticator on but not locked: password only
   });
 
   test('no answer in time means the server is down', () async {
