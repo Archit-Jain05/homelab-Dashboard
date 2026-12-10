@@ -11,7 +11,10 @@ const data = {
   sessions: ["developer-profile", "web-shop", "demo-app"].map((name, i) => ({ name, running: i === 0, starting: false, memMb: i === 0 ? 150 : 0 })),
   alerts: [{ text: "Disk trend: disk usb reset", at: now - 7200, attention: true }],
   claudeHi: { at: "08:00", lastAt: now - 3 * 3600, lastOk: true, lastText: "2/2", running: false },
-  trends: { memory: [1500, 1550, 1490, 1600, 1580], temp: [42, 44, 41, 40, 41], disk: [5, 5, 5, 5, 5] },
+  host: { name: "homelab", kernel: "7.0.0-1024-raspi", os: "Ubuntu 26.04 LTS", model: "Raspberry Pi 4 Model B Rev 1.5", cpus: 4, load: [0.42, 0.55, 0.61] },
+  services: [{ name: "cloudflared", active: true }, { name: "docker", active: true }, { name: "ssh", active: true }, { name: "smbd", active: false }],
+  net: { rxBps: 182000, txBps: 46000 },
+  trends: { memory: [1500, 1550, 1490, 1600, 1580], temp: [42, 44, 41, 40, 41], disk: [5, 5, 5, 5, 5], load: [0.3, 0.5, 0.8, 0.6, 0.42], rx: [90000, 120000, 400000, 150000, 182000], tx: [20000, 30000, 90000, 40000, 46000] },
 };
 
 net

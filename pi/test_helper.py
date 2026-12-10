@@ -58,6 +58,30 @@ class Links(unittest.TestCase):
         self.assertEqual(helper.public_links(""), {})
 
 
+class HostAndNetwork(unittest.TestCase):
+    DEV = """Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 5000 10 0 0 0 0 0 0 5000 10 0 0 0 0 0 0
+  eth0: 1000 20 0 0 0 0 0 0 400 5 0 0 0 0 0 0
+ wlan0: 200 2 0 0 0 0 0 0 100 1 0 0 0 0 0 0
+tailscale0: 9000 9 0 0 0 0 0 0 9000 9 0 0 0 0 0 0
+"""
+
+    def test_totals_skip_loopback_and_tailscale(self):
+        self.assertEqual(helper.net_totals(self.DEV), (1200, 500))
+
+    def test_rate_is_per_second_and_zero_first(self):
+        helper.net_last.update(at=0.0, rx=0, tx=0)
+        self.assertEqual(helper.net_rate(100.0, self.DEV), (0, 0))
+        later = self.DEV.replace("eth0: 1000", "eth0: 3000").replace("0 400 5", "0 1400 5")
+        self.assertEqual(helper.net_rate(102.0, later), (1000, 500))
+        self.assertEqual(helper.net_rate(104.0, self.DEV), (0, 0))  # counters went back (restart): no negative rate
+
+    def test_os_name(self):
+        self.assertEqual(helper.os_name('NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 26.04 LTS"\n'), "Ubuntu 26.04 LTS")
+        self.assertEqual(helper.os_name(""), "Linux")
+
+
 class Actions(unittest.TestCase):
     def setUp(self):
         self.calls = []

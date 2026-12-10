@@ -16,6 +16,8 @@ LINK_PORTS = {"big-bear-immich": 2283, "big-bear-nextcloud": 7580, "n8n": 5678}
 PROXY_CONF = "/opt/stacks/proxy/nginx.conf"  # the public addresses (pi/proxy), when the proxy is installed
 PROTECTED = {"tailscale"}  # stopping or restarting it would cut off the dashboard itself
 history = collections.deque(maxlen=60)  # one reading a minute, memory only (no disk writes)
+SERVICES = ["cloudflared", "docker", "ssh", "smbd"]  # system services shown on the dashboard (read only)
+net_last = {"at": 0.0, "rx": 0, "tx": 0}
 
 
 def run(cmd, timeout=120):
@@ -164,10 +166,54 @@ def temperature():
     return int(read("/sys/class/thermal/thermal_zone0/temp", "0") or 0) // 1000
 
 
+def net_totals(text):
+    """/proc/net/dev -> (received, sent) bytes over every interface but loopback and Tailscale (its traffic is counted on eth0/wlan0 too)."""
+    rx = tx = 0
+    for line in text.splitlines()[2:]:
+        name, _, rest = line.partition(":")
+        f = rest.split()
+        if len(f) >= 9 and name.strip() != "lo" and not name.strip().startswith("tailscale"):
+            rx, tx = rx + int(f[0]), tx + int(f[8])
+    return rx, tx
+
+
+def net_rate(now=None, text=None):
+    """Bytes a second received and sent since the previous reading (0 on the first)."""
+    now = time.time() if now is None else now
+    rx, tx = net_totals(read("/proc/net/dev") if text is None else text)
+    dt, last = now - net_last["at"], dict(net_last)
+    net_last.update(at=now, rx=rx, tx=tx)
+    if not last["at"] or dt <= 0 or rx < last["rx"] or tx < last["tx"]:
+        return 0, 0
+    return round((rx - last["rx"]) / dt), round((tx - last["tx"]) / dt)
+
+
+def load():
+    return [float(x) for x in (read("/proc/loadavg", "0 0 0").split() + ["0", "0", "0"])[:3]]
+
+
+def os_name(text):
+    m = re.search(r'^PRETTY_NAME="?([^"\n]*)', text, re.M)
+    return m.group(1) if m else "Linux"
+
+
+def host():
+    u = os.uname()
+    return {"name": u.nodename, "kernel": u.release, "os": os_name(read("/etc/os-release")), "model": read("/proc/device-tree/model").strip("\0 \n"),
+            "cpus": os.cpu_count() or 1, "load": load()}
+
+
+def services():
+    states = run(["systemctl", "is-active", *SERVICES], timeout=10)[1].split()
+    return [{"name": n, "active": (states[i] if i < len(states) else "") == "active"} for i, n in enumerate(SERVICES)]
+
+
 def reading():
     m = meminfo(read("/proc/meminfo"))
     d = shutil.disk_usage("/")
-    return {"freeMb": m.get("MemAvailable", 0), "tempC": temperature(), "diskUsedPct": round(100 * d.used / d.total), "totalMb": m.get("MemTotal", 0), "diskGb": round(d.total / 1e9)}
+    rx, tx = net_rate()
+    return {"freeMb": m.get("MemAvailable", 0), "tempC": temperature(), "diskUsedPct": round(100 * d.used / d.total), "totalMb": m.get("MemTotal", 0), "diskGb": round(d.total / 1e9),
+            "load": load()[0], "rxBps": rx, "txBps": tx}
 
 
 def snapshot():
@@ -179,7 +225,9 @@ def snapshot():
     uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
     return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
             "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "alerts": alerts(), "claudeHi": claude_hi(),
-            "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend]}}
+            "host": host(), "services": services(), "net": {"rxBps": r["rxBps"], "txBps": r["txBps"]},
+            "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend],
+                       "load": [t.get("load", 0) for t in trend], "rx": [t.get("rxBps", 0) for t in trend], "tx": [t.get("txBps", 0) for t in trend]}}
 
 
 cache = {"at": 0.0, "data": None, "gen": 0}  # gen goes up with every action
