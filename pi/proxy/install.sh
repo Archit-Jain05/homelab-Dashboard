@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One entrance for the apps behind the Cloudflare tunnel: Nginx in /opt/stacks/proxy on 127.0.0.1:8088, routing
-# homelab. / n8n. / photos. / cloud.<domain>. It also tells Nextcloud and n8n their public names.
+# homelab. / n8n. / photos. / cloud.<domain>, and dev-<port>.<domain> (ports 5170-5199) to dev servers on the Pi behind a
+# password. It also tells Nextcloud and n8n their public names.
 #   sudo bash install.sh <your domain>        for example: sudo bash install.sh example.com
 # Then in Cloudflare (Zero Trust > Networks > Tunnels > your tunnel > Public hostname): add * on <domain> -> HTTP
 # localhost:8088, and point homelab.<domain> at localhost:8088 too. Protect each name with Cloudflare Access.
@@ -15,14 +16,29 @@ addr=$(ip -4 -o addr show tailscale0 | awk '{print $4}' | cut -d/ -f1)
 
 echo "== Nginx in $dest"
 install -d -m 755 "$dest"
-sed -e "s/DOMAIN/$domain/g" -e "s/DASHBOARD_ADDR/$addr/g" "$here/nginx.conf" > "$dest/nginx.conf.new"
+dre=$(printf '%s' "$domain" | sed 's/\./\\\\./g')   # the domain inside a regular expression: dots escaped
+sed -e "s/DOMAIN_RE/$dre/g" -e "s/DOMAIN/$domain/g" -e "s/DASHBOARD_ADDR/$addr/g" "$here/nginx.conf" > "$dest/nginx.conf.new"
+
+# The dev servers' password: asked once (kept on later runs), stored hashed. User name: dev.
+if [ ! -s "$dest/dev.htpasswd" ]; then
+    echo "Choose a password for the dev servers (dev-<port>.$domain, user name: dev). Use a long one: it guards a live dev server."
+    while :; do
+        read -rsp "  Password: " p1; echo
+        read -rsp "  Again:    " p2; echo
+        [ ${#p1} -ge 12 ] && [ "$p1" = "$p2" ] && break
+        echo "  They differ or it's shorter than 12 characters; try again."
+    done
+    printf 'dev:%s\n' "$(printf '%s' "$p1" | openssl passwd -apr1 -stdin)" > "$dest/dev.htpasswd"
+    unset p1 p2
+fi
+chown root:101 "$dest/dev.htpasswd" && chmod 640 "$dest/dev.htpasswd"   # 101: nginx inside the container
 install -m 644 "$here/compose.yaml" "$dest/compose.yaml"
 docker pull -q nginx:stable-alpine >/dev/null
-docker run --rm -v "$dest/nginx.conf.new:/etc/nginx/nginx.conf:ro" nginx:stable-alpine nginx -t -q || { echo "The Nginx settings didn't pass the check; nothing changed."; rm -f "$dest/nginx.conf.new"; exit 1; }
+docker run --rm -v "$dest/nginx.conf.new:/etc/nginx/nginx.conf:ro" -v "$dest/dev.htpasswd:/etc/nginx/dev.htpasswd:ro" nginx:stable-alpine nginx -t -q || { echo "The Nginx settings didn't pass the check; nothing changed."; rm -f "$dest/nginx.conf.new"; exit 1; }
 mv "$dest/nginx.conf.new" "$dest/nginx.conf"
 (cd "$dest" && docker compose up -d --force-recreate)
 sleep 3
-for h in homelab n8n photos cloud; do
+for h in homelab n8n photos cloud dev-5173; do
     printf '  %-22s -> %s\n' "$h.$domain" "$(curl -s -o /dev/null -m 10 -w 'HTTP %{http_code}' -H "Host: $h.$domain" http://127.0.0.1:8088/)"
 done
 
@@ -66,3 +82,5 @@ fi
 echo
 echo "Done. Next, in Cloudflare: add * on $domain -> HTTP localhost:8088, point homelab.$domain at localhost:8088,"
 echo "and protect each name with Access. In Immich: Administration > Settings > Server > External domain: https://photos.$domain"
+echo "Dev servers: run them on a port from 5170 to 5199 with --host, allow the name (Vite: server.allowedHosts: ['.$domain']),"
+echo "then open https://dev-<port>.$domain and log in as dev. (dev-5173 answers 401 above: the password works before any server runs.)"

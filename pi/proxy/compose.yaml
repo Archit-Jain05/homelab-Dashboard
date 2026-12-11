@@ -8,6 +8,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./dev.htpasswd:/etc/nginx/dev.htpasswd:ro   # the dev servers' password (install.sh)
     mem_limit: 64m
     logging:
       driver: json-file
