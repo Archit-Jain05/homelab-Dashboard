@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'bento.dart';
 import 'homelab.dart';
+import 'lock.dart';
 import 'theme.dart';
 
 void main() => runApp(const HomelabApp());
@@ -23,7 +24,7 @@ class HomelabApp extends StatelessWidget {
   final Widget home;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(title: 'homelab', theme: theme, debugShowCheckedModeBanner: false, home: home);
+  Widget build(BuildContext context) => MaterialApp(title: 'homelab', theme: theme, debugShowCheckedModeBanner: false, builder: (_, child) => LockGate(child: child!), home: home);
 }
 
 const _store = FlutterSecureStorage();
@@ -54,6 +55,11 @@ class _StartState extends State<Start> {
   void initState() {
     super.initState();
     _load();
+    // from the lock screen: also close whatever was open on top of the dashboard
+    forgetLogin = () async {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await _signOut();
+    };
   }
 
   Future<void> _load() async {
@@ -913,6 +919,19 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     ],
                   );
                 },
+              ),
+              ValueListenableBuilder(
+                valueListenable: lockOn,
+                builder: (context, on, _) => SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Fingerprint lock', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('Asked for when you open the app, or come back after a minute away.', style: small),
+                  value: on,
+                  onChanged: (v) async {
+                    final problem = await setLock(v);
+                    if (problem != null && problem.isNotEmpty && mounted) _say(problem);
+                  },
+                ),
               ),
               const SizedBox(height: 12),
               Align(

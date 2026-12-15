@@ -1,8 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homelab/homelab.dart';
+import 'package:homelab/lock.dart';
 import 'package:homelab/main.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -38,6 +41,12 @@ Api fakeApi(Map<String, dynamic> snap, [List<Object?>? actions]) => Api(serverUr
     }));
 
 void main() {
+  setUp(() {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    FlutterSecureStorage.setMockInitialValues({});
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/widget'), (_) async => null);
+  });
+
   test('reads a snapshot and counts memory', () {
     final s = Snapshot.fromJson(snapshot());
     expect(s.freeMb, 3777 - 600 - 300);
@@ -265,5 +274,81 @@ void main() {
   test('a wrong current password is an error, not a sign-out', () async {
     final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async => http.Response('{"error":"Wrong current password"}', 403)));
     await expectLater(api.changePassword('nope', '', 'a long new password'), throwsA(isA<ApiError>().having((e) => e.message, 'message', 'Wrong current password')));
+  });
+
+  group('fingerprint lock', () {
+    final real = askOwner;
+    tearDown(() {
+      askOwner = real;
+      lockOn.value = false;
+    });
+    Future<void> away(WidgetTester t) async {
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('covers the app until the owner unlocks it, and again after a minute away', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({'lock': '1'});
+      String? answer = '';
+      askOwner = () async => answer;
+      var clock = DateTime(2026);
+      var taps = 0;
+      await tester.pumpWidget(MaterialApp(
+        builder: (_, child) => LockGate(now: () => clock, child: child!),
+        home: Scaffold(body: Center(child: TextButton(onPressed: () => taps++, child: const Text('Reboot')))),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('homelab is locked'), findsOneWidget); // cancelled: stays locked
+      await tester.tapAt(const Offset(5, 5));
+      await tester.tap(find.text('Reboot'), warnIfMissed: false);
+      expect(taps, 0); // nothing underneath can be pressed
+      answer = null;
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('homelab is locked'), findsNothing);
+      await tester.tap(find.text('Reboot'));
+      expect(taps, 1);
+
+      answer = '';
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await away(tester); // back at once: still open
+      expect(find.text('homelab is locked'), findsNothing);
+      for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(st);
+      }
+      clock = clock.add(const Duration(minutes: 1));
+      for (final st in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(st);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('homelab is locked'), findsOneWidget);
+    });
+
+    testWidgets('signing out from the lock screen removes the lock', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({'lock': '1', 'server': 'pi', 'token': 't'});
+      askOwner = () async => '';
+      await tester.pumpWidget(const HomelabApp());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('homelab is locked'), findsOneWidget);
+      await tester.tap(find.text('Sign out and use my password'));
+      await tester.pumpAndSettle();
+      expect(find.text('homelab is locked'), findsNothing);
+      expect(find.byType(SignIn), findsOneWidget);
+      expect(await const FlutterSecureStorage().read(key: 'token'), isNull);
+    });
+
+    test('turning it on or off needs the owner', () async {
+      askOwner = () async => '';
+      expect(await setLock(true), '');
+      expect(lockOn.value, isFalse);
+      askOwner = () async => null;
+      expect(await setLock(true), isNull);
+      expect(lockOn.value, isTrue);
+      askOwner = () async => '';
+      await setLock(false);
+      expect(lockOn.value, isTrue);
+    });
   });
 }
