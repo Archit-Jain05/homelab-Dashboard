@@ -3,8 +3,7 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { readFileSync } from "node:fs";
 
 export const COOKIE = "hd";
-export const DAYS = 30; // the phone app's token
-export const IDLE_MS = 10 * 60_000; // a browser session ends after 10 minutes without use
+export const DAYS = 30; // a login, in the browser or the phone app
 // totp, backup: the authenticator (homelab-dash totp). wsecret signs widget keys, so changing the password (a new
 // `secret`: every login ends) leaves the desktop, lock-screen and phone widgets working; older files use `secret`.
 type Auth = { salt: string; hash: string; secret: string; wsecret?: string; totp?: string; backup?: string[] };
@@ -62,8 +61,8 @@ export function validWidgetKey(auth: Auth | null, key: string | undefined, now =
   return same(Buffer.from(mac), Buffer.from(signWidget(auth, `w.${expires}`)));
 }
 
-/** The browser's cookie: short-lived, and only renewed by /api/session when the person is really using the page. */
-export const sessionCookie = (token: string) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${IDLE_MS / 1000}`;
+/** The browser's cookie: it lasts as long as its token, until Sign out or a password change. */
+export const sessionCookie = (token: string) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${DAYS * 86400}`;
 
 /** Who is asking: a browser (cookie), the phone app (bearer token), or nobody. */
 export function authorize(req: Request, auth = loadAuth()): "cookie" | "bearer" | null {

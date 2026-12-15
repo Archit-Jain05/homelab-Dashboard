@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import IdleGuard from "@/components/IdleGuard";
 
 // Self-hosted, Latin subsets of MoneyMind's faces (OFL, licences beside the files). No font requests leave the Pi.
 const rubik = localFont({
@@ -22,7 +21,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${rubik.variable} ${geistMono.variable}`}>
       <body>
         {children}
-        <IdleGuard />
       </body>
     </html>
   );

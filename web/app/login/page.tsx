@@ -24,10 +24,6 @@ export default function Login() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (location.search.includes("expired")) setError("You were logged out after 10 minutes of no use. Log in again.");
-  }, []);
-
   // The red flash on a wrong password fades back to normal after a moment.
   useEffect(() => {
     if (state !== "error") return;

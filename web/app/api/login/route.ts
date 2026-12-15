@@ -1,4 +1,4 @@
-import { checkPassword, failed, IDLE_MS, loadAuth, locked, makeToken, sessionCookie } from "@/lib/server/auth";
+import { checkPassword, failed, loadAuth, locked, makeToken, sessionCookie } from "@/lib/server/auth";
 import { clearFails, LOCK_AFTER, passwordFailed, passwordLocked, secondFactorOk } from "@/lib/server/totp";
 
 /** Whether the login is locked (the authenticator is on and the last LOCK_AFTER passwords were wrong), so the page asks
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     }
   }
   // No Secure flag: the dashboard is plain HTTP inside the encrypted Tailscale network.
-  const headers = { "set-cookie": sessionCookie(makeToken(auth, Date.now(), IDLE_MS)) };
-  // The web page keeps nothing but the 10-minute cookie; only the phone app gets a 30-day token.
-  return Response.json(body?.client === "web" ? {} : { token: makeToken(auth) }, { headers });
+  const token = makeToken(auth);
+  // The web page keeps only the HttpOnly cookie; the phone app keeps the token itself.
+  return Response.json(body?.client === "web" ? {} : { token }, { headers: { "set-cookie": sessionCookie(token) } });
 }
