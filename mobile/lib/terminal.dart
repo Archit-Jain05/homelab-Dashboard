@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:xterm/xterm.dart';
 
 import 'homelab.dart';
+import 'password_field.dart';
 import 'theme.dart';
 
 /// One open tab on the Pi: its number, what runs in it now, and where.
@@ -294,9 +295,8 @@ class _TerminalPaneState extends State<TerminalPane> {
                 const SizedBox(height: 6),
                 const Text('The terminal can change anything your user can. It locks after 30 minutes without input; your tabs keep running.', style: small),
                 const SizedBox(height: 14),
-                TextField(
+                PasswordField(
                   controller: password,
-                  obscureText: true,
                   autofillHints: const [AutofillHints.password],
                   decoration: const InputDecoration(labelText: 'Dashboard password'),
                   onSubmitted: (_) => s.open(password.text),

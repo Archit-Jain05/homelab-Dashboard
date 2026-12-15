@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'bento.dart';
 import 'homelab.dart';
 import 'lock.dart';
+import 'password_field.dart';
 import 'terminal.dart';
 import 'theme.dart';
 
@@ -273,7 +274,7 @@ class _SignInState extends State<SignIn> {
             children: [
               TextField(controller: accessId, autocorrect: false, enableSuggestions: false, decoration: _field('Service token client ID', LucideIcons.idCard)),
               const SizedBox(height: 12),
-              TextField(controller: accessSecret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: _field('Service token client secret', LucideIcons.keyRound)),
+              PasswordField(controller: accessSecret, decoration: _field('Service token client secret', LucideIcons.keyRound)),
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text('Only for a public address protected by Cloudflare Access. Leave empty on Tailscale.', style: small),
@@ -1038,9 +1039,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextField(
+                PasswordField(
                   controller: current,
-                  obscureText: true,
                   autofillHints: const [AutofillHints.password],
                   decoration: const InputDecoration(labelText: 'Current password'),
                 ),
@@ -1054,16 +1054,14 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                   ),
                 ],
                 const SizedBox(height: 10),
-                TextField(
+                PasswordField(
                   controller: next,
-                  obscureText: true,
                   autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(labelText: 'New password (10 or more)'),
                 ),
                 const SizedBox(height: 10),
-                TextField(
+                PasswordField(
                   controller: again,
-                  obscureText: true,
                   autofillHints: const [AutofillHints.newPassword],
                   decoration: const InputDecoration(labelText: 'New password again'),
                 ),

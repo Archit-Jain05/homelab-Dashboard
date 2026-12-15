@@ -1,5 +1,6 @@
 "use client";
 
+import PasswordInput from "@/components/PasswordInput";
 import Link from "next/link";
 import { CircleUserRound, KeyRound, LoaderCircle, LogOut, Power } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -101,10 +102,10 @@ export function AccountDrawer({ a }: { a: AccountState }) {
           </div>
           {changing && (
             <form onSubmit={change} className="reveal mt-2 flex flex-col gap-2">
-              <input name="current" type="password" required autoComplete="current-password" placeholder="Current password" aria-label="Current password" className="input" />
+              <PasswordInput name="current" required autoComplete="current-password" placeholder="Current password" aria-label="Current password" />
               {info?.totp && <input name="code" required inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="Authenticator code" aria-label="Code from your authenticator app, or a backup code" className="input font-mono" />}
-              <input name="next" type="password" required minLength={10} autoComplete="new-password" placeholder="New password (10 characters or more)" aria-label="New password" className="input" />
-              <input name="again" type="password" required minLength={10} autoComplete="new-password" placeholder="New password again" aria-label="New password again" className="input" />
+              <PasswordInput name="next" required minLength={10} autoComplete="new-password" placeholder="New password (10 characters or more)" aria-label="New password" />
+              <PasswordInput name="again" required minLength={10} autoComplete="new-password" placeholder="New password again" aria-label="New password again" />
               <button type="submit" disabled={saving} className="btn btn-solid justify-center">
                 {saving && <LoaderCircle size={14} className="animate-spin" aria-hidden />}
                 Change password

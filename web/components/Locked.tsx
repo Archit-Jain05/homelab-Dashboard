@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import PasswordInput from "@/components/PasswordInput";
 import { Lock } from "lucide-react";
 
 /** Calls the terminal and files service through the dashboard. `onLocked` runs when it has locked again. */
@@ -69,7 +70,7 @@ export default function Locked({ children }: { children: (onLocked: () => void) 
             </div>
             <label className="flex flex-col gap-1 text-xs text-muted">
               Dashboard password
-              <input name="password" type="password" required autoFocus autoComplete="current-password" className="input" />
+              <PasswordInput name="password" required autoFocus autoComplete="current-password" />
             </label>
             {error && <p role="alert" className="text-bad">{error}</p>}
             <button type="submit" disabled={busy} className="btn btn-solid !min-h-10 pointer-coarse:!min-h-11">
