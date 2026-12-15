@@ -65,6 +65,10 @@ class Everything(unittest.TestCase):
         self.assertEqual((apps[0]["state"], apps[0]["memMb"]), ("unhealthy", 20))
         self.assertEqual((apps[1]["id"], apps[1]["state"], apps[1]["containers"]), ("brave_montalcini", "stopped", [{"name": "brave_montalcini", "state": "stopped", "memMb": 0}]))
 
+    def test_a_stopped_container_is_stopped_whatever_its_last_health_check_said(self):
+        apps = helper.group_apps([c("immich-server", "big-bear-immich", status="exited", health="unhealthy"), c("immich-redis", "big-bear-immich", status="exited")], mem=lambda _: 0, links={})
+        self.assertEqual((apps[0]["state"], [p["state"] for p in apps[0]["containers"]]), ("stopped", ["stopped", "stopped"]))
+
     def test_live_sessions_only_while_their_process_runs(self):
         with tempfile.TemporaryDirectory() as d:
             def proc(pid, start, cgroup="/user.slice"):

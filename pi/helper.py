@@ -64,8 +64,9 @@ def public_links(text=None):
 
 
 def container_state(s):
-    """One container's docker State -> running, stopped or unhealthy."""
-    if s["Status"] == "restarting" or (s.get("Health") or {}).get("Status") == "unhealthy":
+    """One container's docker State -> running, stopped or unhealthy. A stopped container keeps its last health result,
+    so health counts only while it runs."""
+    if s["Status"] == "restarting" or (s["Status"] == "running" and (s.get("Health") or {}).get("Status") == "unhealthy"):
         return "unhealthy"
     return "running" if s["Status"] == "running" else "stopped"
 
