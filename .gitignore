@@ -8,3 +8,5 @@ next-env.d.ts
 pnpm-lock.yaml
 graphify-out/
 dist/
+__pycache__/
+*.pyc

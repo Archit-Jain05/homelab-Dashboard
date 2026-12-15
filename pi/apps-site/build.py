@@ -1,8 +1,10 @@
 """Builds the apps download page.   python build.py <site folder>
 
 The site folder holds the downloads in dl/. This writes index.html and copies style.css, fonts/ and icons/ beside them.
-apps.json is the list; each file's size and SHA-256 are read from the file itself, so the page can't drift from what is
-served. To release a new version: put the new file in dl/, change its name and version in apps.json, build, deploy.sh."""
+apps.json is the list (versions, dates, release notes, older versions); each file's size and SHA-256 are read from the file
+itself, so the page can't drift from what is served. To release a new version: put the new file in dl/, update its entry in
+apps.json (version, released, notes, file names), build, deploy.sh. Older versions link to the GitHub releases."""
+import datetime
 import hashlib
 import html
 import json
@@ -18,6 +20,15 @@ def mb(n):
     return f"{n / 1048576:.1f} MB"
 
 
+def day(iso):
+    d = datetime.date.fromisoformat(iso)
+    return f"{d.day} {d:%b %Y}"
+
+
+def slug(text):
+    return "".join(c if c.isalnum() else "-" for c in text.lower())
+
+
 def load(site):
     apps = json.loads((HERE / "apps.json").read_text("utf-8"))
     for app in apps:
@@ -30,31 +41,55 @@ def load(site):
     return apps
 
 
-def download(d):
-    return f"""        <div class="get">
-          <a class="btn" href="dl/{e(d['file'], quote=True)}" download>{e(d['label'])}</a>
-          <p class="meta">{e(d['version'])} · {mb(d['bytes'])}</p>
-          <details><summary>Checksum</summary><p class="meta">SHA-256 of {e(d['file'])}</p><code>{d['sha256']}</code></details>
-        </div>"""
+def icon(a, size):
+    return f'<img class="icon" src="{e(a["icon"], quote=True)}" width="{size}" height="{size}" alt="">'
 
 
-def row(a):
-    return f"""    <section class="app" aria-labelledby="{e(a['name'].lower())}">
-      <div class="id">
-        <img class="icon" src="{e(a['icon'], quote=True)}" width="72" height="72" alt="">
+def download(a, d):
+    return f"""          <li>
+            <div class="file">
+              <span class="label">{e(d['label'])} <span class="mono">{e(d['version'])}</span></span>
+              <span class="req">{e(d['requires'])} · {mb(d['bytes'])}</span>
+            </div>
+            <a class="btn" href="dl/{e(d['file'], quote=True)}" download aria-label="Download {e(a['name'])}: {e(d['label'])} {e(d['version'])}">Download</a>
+            <details class="sum"><summary>SHA-256</summary><code>{d['sha256']}</code></details>
+          </li>"""
+
+
+def card(a):
+    versions = "".join(
+        f'<li><a href="{e(a["source"], quote=True)}/releases/tag/v{e(h["version"], quote=True)}">{e(h["version"])}</a> <span>{day(h["date"])}</span></li>' for h in a["history"]
+    )
+    older = f'\n        <details class="more"><summary>Older versions</summary><ul class="versions">{versions}</ul></details>' if versions else ""
+    return f"""    <article class="app" data-p="{' '.join(slug(p) for p in a['platforms'])}" aria-labelledby="{slug(a['name'])}">
+      <div class="head">
+        {icon(a, 64)}
         <div>
-          <h2 id="{e(a['name'].lower())}">{e(a['name'])}</h2>
-          <p class="text">{e(a['text'])}</p>
-          <p><a class="link" href="{e(a['source'], quote=True)}">Source on GitHub</a></p>
+          <h3 id="{slug(a['name'])}">{e(a['name'])}</h3>
+          <p class="tag">{e(a['tagline'])}</p>
         </div>
+        <p class="ver"><span class="pill">Latest</span> <span class="mono">{e(a['version'])}</span></p>
       </div>
-      <div class="dl">
-{chr(10).join(download(d) for d in a['downloads'])}
-      </div>
-    </section>"""
+      <p class="text">{e(a['text'])}</p>
+      <p class="facts">{' '.join(f'<span class="chip">{e(p)}</span>' for p in a['platforms'])} <span>Released {day(a['released'])}</span></p>
+      <ul class="files">
+{chr(10).join(download(a, d) for d in a['downloads'])}
+      </ul>
+      <details class="more"><summary>What's new in {e(a['version'])}</summary><ul class="notes">{''.join(f'<li>{e(n)}</li>' for n in a['notes'])}</ul></details>{older}
+      <p class="src"><a href="{e(a['source'], quote=True)}">Source on GitHub</a> <a href="{e(a['source'], quote=True)}/releases">All releases</a></p>
+    </article>"""
 
 
 def page(apps):
+    platforms = sorted({p for a in apps for p in a["platforms"]})
+    chips = '<input type="radio" name="p" id="p-all" checked><label for="p-all">All</label>' + "".join(
+        f'<input type="radio" name="p" id="p-{slug(p)}"><label for="p-{slug(p)}">{e(p)}</label>' for p in platforms
+    )
+    css = "".join(f"body:has(#p-{slug(p)}:checked) .app:not([data-p~=\"{slug(p)}\"]) {{ display: none; }}\n" for p in platforms)
+    latest = "".join(
+        f'<li><a href="#{slug(a["name"])}">{icon(a, 28)}<span class="n">{e(a["name"])}</span></a><span class="mono">{e(a["version"])}</span><span class="when">{day(a["released"])}</span></li>'
+        for a in sorted(apps, key=lambda a: a["released"], reverse=True)
+    )
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -65,31 +100,66 @@ def page(apps):
   <title>Apps by Archit Jain</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <style>
+{css}  </style>
 </head>
 <body>
-  <main class="wrap">
-    <header>
-      <h1>Apps</h1>
-      <p class="lead">Apps by Archit Jain for the phone and the PC. Pick a download below.</p>
-    </header>
-{chr(10).join(row(a) for a in apps)}
-    <section class="notes" aria-labelledby="installing">
+  <header class="bar">
+    <a class="brand" href="./">Archit Jain <span>Apps</span></a>
+    <a href="https://github.com/Archit-Jain05">GitHub</a>
+  </header>
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Apps for your phone and PC</h1>
+        <p class="lead">Download the latest builds, read what changed in each release, and check the file before you install it.</p>
+        <div class="filter" role="radiogroup" aria-label="Show apps for">{chips}</div>
+      </div>
+      <aside aria-labelledby="latest">
+        <h2 id="latest">Latest releases</h2>
+        <ul class="latest">{latest}</ul>
+      </aside>
+    </section>
+    <section class="grid" aria-label="Apps">
+{chr(10).join(card(a) for a in apps)}
+    </section>
+    <section class="guide" aria-labelledby="installing">
       <h2 id="installing">Installing</h2>
-      <div>
-        <h3>Android</h3>
-        <p>Open the file from your downloads. Android asks once to let your browser install apps; allow it, then go back and install.</p>
+      <div class="cols">
+        <div>
+          <h3>Android</h3>
+          <ol>
+            <li>Download the .apk on your phone.</li>
+            <li>Open it. Android asks once to let your browser install apps; allow it.</li>
+            <li>Tap Install.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>Windows</h3>
+          <ol>
+            <li>Download the installer and run it. It asks for administrator.</li>
+            <li>The installers aren't code-signed, so Windows says "Windows protected your PC".</li>
+            <li>Choose More info, then Run anyway.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>Rainmeter</h3>
+          <ol>
+            <li>Install Rainmeter first.</li>
+            <li>Download the .rmskin file.</li>
+            <li>Double-click it and choose Install.</li>
+          </ol>
+        </div>
       </div>
-      <div>
-        <h3>Windows</h3>
-        <p>The installers aren't code-signed, so Windows says "Windows protected your PC". Choose More info, then Run anyway.</p>
-      </div>
-      <div>
-        <h3>Rainmeter</h3>
-        <p>Open the .rmskin file with Rainmeter installed, and its installer does the rest.</p>
-      </div>
-      <p class="check">To check a download, compare its SHA-256 with the one under Checksum: <code>certutil -hashfile file SHA256</code> on Windows, <code>sha256sum file</code> elsewhere.</p>
+    </section>
+    <section class="guide" aria-labelledby="verify">
+      <h2 id="verify">Check a download</h2>
+      <p class="text">Every file lists its SHA-256 under its Download button. After downloading, compute the file's hash and compare: <code class="inline">certutil -hashfile file SHA256</code> on Windows, <code class="inline">sha256sum file</code> on Linux or macOS. If they differ, don't install it.</p>
     </section>
   </main>
+  <footer>
+    <p>No accounts and no analytics on this page. The files are served from my home server; older versions are on GitHub.</p>
+  </footer>
 </body>
 </html>
 """

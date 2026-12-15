@@ -38,7 +38,20 @@ class Build(unittest.TestCase):
 
     def test_text_is_escaped(self):
         self.assertEqual(build.e("<script>"), "&lt;script&gt;")
-        self.assertNotIn("<script", build.page([{"name": "<x>", "icon": "i.png", "text": "<script>", "source": "https://github.com/a/b", "downloads": []}]))
+        evil = {"name": "<x>", "tagline": "<b>", "text": "<script>", "icon": "i.png", "platforms": ["<p>"], "version": "1", "released": "2026-01-02",
+                "notes": ["<img onerror=x>"], "source": "https://github.com/a/b", "downloads": [], "history": [{"version": "0.<1", "date": "2026-01-01"}]}
+        out = build.page([evil])
+        for raw in ("<script", "<img onerror", "<b>", "<x>"):
+            self.assertNotIn(raw, out)
+
+    def test_each_app_shows_its_notes_dates_and_older_versions(self):
+        build.main(self.site)
+        page = (self.site / "index.html").read_text("utf-8")
+        for app in json.loads((build.HERE / "apps.json").read_text("utf-8")):
+            self.assertIn(build.day(app["released"]), page)
+            self.assertIn(build.e(app["notes"][0]), page)
+            for h in app["history"]:
+                self.assertIn(f'releases/tag/v{h["version"]}', page)
 
     def test_the_page_calls_no_site_but_github(self):
         build.main(self.site)

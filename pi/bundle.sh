@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 (cd web && npm run build >/dev/null)
-rm -rf dist && mkdir -p dist/bundle
+rm -rf dist/bundle dist/homelab-dash.tgz && mkdir -p dist/bundle   # not all of dist: dist/apps holds the apps page downloads
 cp -r web/.next/standalone dist/bundle/web
 rm -rf dist/bundle/web/node_modules/sharp dist/bundle/web/node_modules/@img   # PC-only image binaries, unused
 mkdir -p dist/bundle/web/.next && cp -r web/.next/static dist/bundle/web/.next/static

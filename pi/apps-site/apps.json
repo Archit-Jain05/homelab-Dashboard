@@ -1,39 +1,90 @@
 [
   {
     "name": "PocketDesk",
+    "tagline": "A stream deck from your phone",
+    "text": "Turns an Android phone or tablet into a control surface for a Windows laptop: pinned apps, open windows, PC stats, now playing, a trackpad and a dock clock. Install the app on the phone and Desk on the laptop, then pair them.",
     "icon": "icons/pocketdesk.png",
-    "text": "A stream deck of your own. Your Android phone or tablet becomes a control surface for your Windows laptop: pinned apps, open windows, PC stats, now playing, a trackpad and a dock clock. Install the app on the phone and Desk on the laptop, then pair them.",
+    "platforms": ["Android", "Windows"],
+    "version": "1.8.0",
+    "released": "2026-12-14",
+    "notes": [
+      "New: Cat Hop, a runner page. Jump the mugs and coils, duck under the lamps, and get faster as you go.",
+      "Any page can be hidden from Edit pages, including Game stats and Now playing.",
+      "Now playing shows wherever you place it.",
+      "Desk for Windows is unchanged from 1.6.0."
+    ],
     "source": "https://github.com/Archit-Jain05/Pocket-Desk",
     "downloads": [
-      {"label": "Download for Android", "version": "1.8.0", "file": "PocketDeck-1.8.0.apk"},
-      {"label": "Download Desk for Windows", "version": "1.6.0", "file": "PocketDeck-Desk-Setup-1.6.0.exe"}
+      {"label": "Android app", "platform": "Android", "version": "1.8.0", "file": "PocketDeck-1.8.0.apk", "requires": "Android phone or tablet"},
+      {"label": "Desk for Windows", "platform": "Windows", "version": "1.6.0", "file": "PocketDeck-Desk-Setup-1.6.0.exe", "requires": "Windows 11, administrator"}
+    ],
+    "history": [
+      {"version": "1.7.0", "date": "2026-12-14"}, {"version": "1.6.0", "date": "2026-12-14"}, {"version": "1.5.0", "date": "2026-12-10"},
+      {"version": "1.4.0", "date": "2026-12-08"}, {"version": "1.3.0", "date": "2026-12-07"}, {"version": "1.0.0", "date": "2026-12-04"}
     ]
   },
   {
     "name": "LiveWall",
+    "tagline": "Live video wallpaper for Windows",
+    "text": "A video or picture behind the desktop icons and on the lock screen, with a clock, a greeting and widgets. It pauses while covered and, if you want, on battery.",
     "icon": "icons/livewall.png",
-    "text": "A live video wallpaper for Windows, on the desktop and the lock screen, with a clock, a greeting and widgets on the lock screen. For 64-bit Windows 10 (2004 or later) and Windows 11.",
+    "platforms": ["Windows"],
+    "version": "1.4.0",
+    "released": "2026-12-11",
+    "notes": [
+      "New: a Homelab widget (memory, apps, temperature, storage, last backup and newest alert) and a Countdown widget.",
+      "New: pick any installed font for the clock and the greeting, separately.",
+      "New: clock animations, Flip or Draw in, in six patterns.",
+      "New: a widget border in grey, each widget's colour, matched to the wallpaper, or any colour.",
+      "Fixed: settings saved together now all reach the sign-in screen after a restart."
+    ],
     "source": "https://github.com/Archit-Jain05/LiveWall-Engine",
     "downloads": [
-      {"label": "Download for Windows", "version": "1.4.0", "file": "LiveWall-Setup-1.4.0.exe"}
+      {"label": "Windows installer", "platform": "Windows", "version": "1.4.0", "file": "LiveWall-Setup-1.4.0.exe", "requires": "64-bit Windows 10 (2004 or later) or 11, administrator"}
+    ],
+    "history": [
+      {"version": "1.3.0", "date": "2026-12-07"}, {"version": "1.2.0", "date": "2026-12-07"}, {"version": "1.0.1", "date": "2026-12-07"}, {"version": "1.0.0", "date": "2026-12-07"}
     ]
   },
   {
     "name": "Pulse",
+    "tagline": "Black-glass widgets for Rainmeter",
+    "text": "Square desktop widgets on a shared grid: CPU, memory, graphics, battery, network, weather, calendar, media, AI limits and more. They idle at near-zero CPU.",
     "icon": "icons/pulse.svg",
-    "text": "Black-glass desktop widgets for Rainmeter on Windows 10 and 11: CPU, memory, graphics, battery, network, weather, calendar, media, AI limits and more. They idle at near-zero CPU. Needs Rainmeter.",
+    "platforms": ["Rainmeter"],
+    "version": "1.2.0",
+    "released": "2026-12-10",
+    "notes": [
+      "New: a Homelab card and a Homelab strip, fed by the homelab dashboard's read-only widget key.",
+      "New: a media turntable card, a stacked AI and GitHub card, and a small and a large calendar.",
+      "To Do can be edited, CPU and memory use are lower, and the blur layer is off by default."
+    ],
     "source": "https://github.com/Archit-Jain05/MaxInfo_Widgets",
     "downloads": [
-      {"label": "Download for Rainmeter", "version": "1.2.0", "file": "Pulse_1.2.0.rmskin"}
+      {"label": "Rainmeter skin", "platform": "Rainmeter", "version": "1.2.0", "file": "Pulse_1.2.0.rmskin", "requires": "Rainmeter on Windows 10 or 11"}
+    ],
+    "history": [
+      {"version": "1.0.0", "date": "2026-10-25"}
     ]
   },
   {
     "name": "Homelab",
-    "icon": "icons/homelab.svg",
+    "tagline": "Your home server, from your phone",
     "text": "The phone app for my home server: its apps and containers, Claude Code sessions, alerts and a terminal, behind a fingerprint lock. It needs the homelab dashboard running on your own server.",
+    "icon": "icons/homelab.svg",
+    "platforms": ["Android"],
+    "version": "1.0.0",
+    "released": "2026-12-15",
+    "notes": [
+      "Shows every app, container and Claude Code session on the server, live.",
+      "A terminal with tabs that keep running when you leave the screen.",
+      "An alerts drawer, an account sheet and a fingerprint lock.",
+      "A show-password eye on every password field."
+    ],
     "source": "https://github.com/Archit-Jain05/homelab-Dashboard",
     "downloads": [
-      {"label": "Download for Android", "version": "1.0.0", "file": "Homelab-1.0.0.apk"}
-    ]
+      {"label": "Android app", "platform": "Android", "version": "1.0.0", "file": "Homelab-1.0.0.apk", "requires": "Android phone"}
+    ],
+    "history": []
   }
 ]
