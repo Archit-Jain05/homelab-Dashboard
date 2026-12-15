@@ -1,0 +1,39 @@
+[
+  {
+    "name": "PocketDesk",
+    "icon": "icons/pocketdesk.png",
+    "text": "A stream deck of your own. Your Android phone or tablet becomes a control surface for your Windows laptop: pinned apps, open windows, PC stats, now playing, a trackpad and a dock clock. Install the app on the phone and Desk on the laptop, then pair them.",
+    "source": "https://github.com/Archit-Jain05/Pocket-Desk",
+    "downloads": [
+      {"label": "Download for Android", "version": "1.8.0", "file": "PocketDeck-1.8.0.apk"},
+      {"label": "Download Desk for Windows", "version": "1.6.0", "file": "PocketDeck-Desk-Setup-1.6.0.exe"}
+    ]
+  },
+  {
+    "name": "LiveWall",
+    "icon": "icons/livewall.png",
+    "text": "A live video wallpaper for Windows, on the desktop and the lock screen, with a clock, a greeting and widgets on the lock screen. For 64-bit Windows 10 (2004 or later) and Windows 11.",
+    "source": "https://github.com/Archit-Jain05/LiveWall-Engine",
+    "downloads": [
+      {"label": "Download for Windows", "version": "1.4.0", "file": "LiveWall-Setup-1.4.0.exe"}
+    ]
+  },
+  {
+    "name": "Pulse",
+    "icon": "icons/pulse.svg",
+    "text": "Black-glass desktop widgets for Rainmeter on Windows 10 and 11: CPU, memory, graphics, battery, network, weather, calendar, media, AI limits and more. They idle at near-zero CPU. Needs Rainmeter.",
+    "source": "https://github.com/Archit-Jain05/MaxInfo_Widgets",
+    "downloads": [
+      {"label": "Download for Rainmeter", "version": "1.2.0", "file": "Pulse_1.2.0.rmskin"}
+    ]
+  },
+  {
+    "name": "Homelab",
+    "icon": "icons/homelab.svg",
+    "text": "The phone app for my home server: its apps and containers, Claude Code sessions, alerts and a terminal, behind a fingerprint lock. It needs the homelab dashboard running on your own server.",
+    "source": "https://github.com/Archit-Jain05/homelab-Dashboard",
+    "downloads": [
+      {"label": "Download for Android", "version": "1.0.0", "file": "Homelab-1.0.0.apk"}
+    ]
+  }
+]

@@ -1,0 +1,64 @@
+/* Night studio: black ground, white type, one burgundy accent on the actions (the portfolio's system). Rubik and Geist Mono
+   are served from fonts/ (OFL licences beside them), so the page never calls another site. */
+@font-face { font-family: Rubik; font-weight: 400; font-display: swap; src: url(fonts/Rubik-Regular.woff) format("woff"); }
+@font-face { font-family: Rubik; font-weight: 500; font-display: swap; src: url(fonts/Rubik-Medium.woff) format("woff"); }
+@font-face { font-family: Rubik; font-weight: 600; font-display: swap; src: url(fonts/Rubik-SemiBold.woff) format("woff"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url(fonts/GeistMono.woff) format("woff"); }
+
+:root {
+  color-scheme: dark;
+  --ground: #000;
+  --card: #1a1a1a;
+  --ink: #fff;
+  --body: #d0d0d0;
+  --meta: #a6a6a6;
+  --line: rgba(255, 255, 255, 0.12);
+  --accent: #6d001a;
+  --font: Rubik, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--body); font: 400 1.0625rem/1.65 var(--font); -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 70rem; margin: 0 auto; padding: 0 clamp(1.25rem, 5vw, 3rem) 6rem; }
+
+header { padding: clamp(3rem, 9vw, 7rem) 0 clamp(3rem, 8vw, 6rem); }
+h1 { margin: 0; color: var(--ink); font-weight: 500; font-size: clamp(5rem, 22vw, 14rem); line-height: 0.8; letter-spacing: -0.065em; }
+.lead { max-width: 30rem; margin: 2rem 0 0; font-size: 1.25rem; line-height: 1.5; }
+
+.app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: 2.5rem 4rem; padding: 3rem 0; border-top: 1px solid var(--line); }
+.id { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.icon { display: block; width: 4.5rem; height: 4.5rem; border-radius: 1.125rem; }
+h2 { margin: 0; color: var(--ink); font-weight: 500; font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.05; letter-spacing: -0.03em; }
+.text { max-width: 40rem; margin: 0.875rem 0 0; }
+.id p:last-child { margin: 0.5rem 0 0; }
+.link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); text-decoration-color: var(--line); text-underline-offset: 0.25em; }
+.link:hover { text-decoration-color: currentColor; }
+
+.dl { display: flex; flex-direction: column; gap: 1.75rem; }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.5rem; border: 2px solid transparent; border-radius: 999px; background: var(--accent); color: #fff; font: 600 0.9375rem/1.4 var(--font); letter-spacing: 0.01em; text-decoration: none; transition: background-color 0.2s, color 0.2s; }
+.btn:hover { background: #fff; color: var(--accent); }
+.meta { margin: 0.625rem 0 0; color: var(--meta); font: 400 0.8125rem/1.5 var(--mono); }
+details { margin-top: 0.25rem; color: var(--meta); }
+summary { display: inline-flex; align-items: center; min-height: 2.75rem; cursor: pointer; font-size: 0.9375rem; }
+summary:hover { color: var(--ink); }
+details .meta { margin-top: 0; }
+code { display: block; margin: 0.25rem 0 0.5rem; color: var(--body); font: 400 0.75rem/1.6 var(--mono); overflow-wrap: anywhere; }
+
+a:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
+.btn:focus-visible { border-radius: 999px; }
+
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem 3rem; padding-top: 3rem; border-top: 1px solid var(--line); }
+.notes h2 { grid-column: 1 / -1; margin-bottom: 1.5rem; font-size: clamp(1.75rem, 3.4vw, 2.25rem); }
+.notes h3 { margin: 0; color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
+.notes p { margin: 0.5rem 0 0; }
+.notes .check { grid-column: 1 / -1; max-width: 46rem; margin-top: 1.5rem; color: var(--meta); font-size: 0.9375rem; }
+.check code { display: inline; font-size: 0.8125rem; color: var(--body); }
+
+@media (max-width: 52rem) {
+  .app { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding: 2.5rem 0; }
+  .id { grid-template-columns: 3.5rem minmax(0, 1fr); gap: 1rem; }
+  .icon { width: 3.5rem; height: 3.5rem; border-radius: 0.875rem; }
+  .notes { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
