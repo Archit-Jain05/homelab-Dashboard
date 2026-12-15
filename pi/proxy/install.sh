@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One entrance for the apps behind the Cloudflare tunnel: Nginx in /opt/stacks/proxy on 127.0.0.1:8088, routing
-# homelab. / n8n. / photos. / cloud.<domain>, and dev-<port>.<domain> (ports 5170-5199) to dev servers on the Pi behind a
+# homelab. / n8n. / photos. / cloud. / money.<domain>, and dev-<port>.<domain> (ports 5170-5199) to dev servers on the Pi behind a
 # password. It also tells Nextcloud and n8n their public names.
 #   sudo bash install.sh <your domain>        for example: sudo bash install.sh example.com
 # Then in Cloudflare (Zero Trust > Networks > Tunnels > your tunnel > Public hostname): add * on <domain> -> HTTP
@@ -38,7 +38,7 @@ docker run --rm -v "$dest/nginx.conf.new:/etc/nginx/nginx.conf:ro" -v "$dest/dev
 mv "$dest/nginx.conf.new" "$dest/nginx.conf"
 (cd "$dest" && docker compose up -d --force-recreate)
 sleep 3
-for h in homelab n8n photos cloud dev-5173; do
+for h in homelab n8n photos cloud money dev-5173; do
     printf '  %-22s -> %s\n' "$h.$domain" "$(curl -s -o /dev/null -m 10 -w 'HTTP %{http_code}' -H "Host: $h.$domain" http://127.0.0.1:8088/)"
 done
 
