@@ -12,7 +12,10 @@ bool hasRail(BuildContext context) => isWide(context) && MediaQuery.orientationO
 
 const gap = 12.0;
 
-/// Tiles in rows of [n], each row as tall as its tallest tile. A short last row keeps the column widths.
+/// Columns for [count] tiles when at most [most] fit: full, even rows instead of one tile left alone on the last.
+int perRow(int count, int most) => count <= most ? math.max(1, count) : (count / (count / most).ceil()).ceil();
+
+/// Tiles in rows of [n], each row as tall as its tallest tile. The tiles of a short last row widen to fill it.
 class Rows extends StatelessWidget {
   const Rows(this.children, {super.key, required this.n});
   final List<Widget> children;
@@ -24,9 +27,9 @@ class Rows extends StatelessWidget {
           if (i > 0) const SizedBox(height: gap),
           IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var k = i; k < i + n; k++) ...[
+              for (var k = i; k < math.min(i + n, children.length); k++) ...[
                 if (k > i) const SizedBox(width: gap),
-                Expanded(child: k < children.length ? children[k] : const SizedBox.shrink()),
+                Expanded(child: children[k]),
               ],
             ]),
           ),

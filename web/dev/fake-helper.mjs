@@ -3,13 +3,31 @@
 import net from "node:net";
 
 const now = Math.floor(Date.now() / 1000);
-const app = (id, name, state, memMb, port = null, isProtected = false) => ({ id, name, state, running: state !== "stopped", memMb, port, url: port ? `https://${name.toLowerCase()}.example.com` : null, protected: isProtected });
+const part = (name, memMb, state = "running") => ({ name, state, memMb });
+const app = (id, name, state, memMb, port = null, isProtected = false, containers = [part(id, memMb, state)]) => ({ containers, id, name, state, running: state !== "stopped", memMb, port, url: port ? `https://${name.toLowerCase()}.example.com` : null, protected: isProtected });
 const data = {
   totalMb: 3777, systemMb: 600, tempC: 41, diskUsedPct: 5, diskGb: 984, diskErrors: 0, uptimeS: 45_060,
   backup: { at: now - 3600, ok: true, running: false },
-  apps: [app("big-bear-immich", "Immich", "running", 760, 2283), app("big-bear-nextcloud", "Nextcloud", "running", 240, 7580), app("n8n", "n8n", "running", 300, 5678), app("tailscale", "Tailscale", "running", 40, null, true), app("moneymind", "MoneyMind", "stopped", 0)],
-  sessions: ["developer-profile", "web-shop", "demo-app"].map((name, i) => ({ name, running: i === 0, starting: false, memMb: i === 0 ? 150 : 0 })),
-  alerts: [{ text: "Disk trend: disk usb reset", at: now - 7200, attention: true }],
+  apps: [
+    app("big-bear-immich", "Immich", "running", 760, 2283, false, [part("immich-machine-learning", 210), part("immich-postgres", 96), part("immich-redis", 12), part("immich-server", 442)]),
+    app("big-bear-nextcloud", "Nextcloud", "unhealthy", 240, 7580, false, [part("big-bear-nextcloud-cron-1", 0, "stopped"), part("db-nextcloud", 48), part("nextcloud", 180), part("redis-nextcloud", 12)]),
+    app("n8n", "n8n", "running", 300, 5678),
+    app("tailscale", "Tailscale", "running", 40, null, true),
+    app("moneymind", "MoneyMind", "stopped", 0),
+    app("brave_montalcini", "brave_montalcini", "stopped", 0),
+    app("proxy", "proxy", "running", 6, null, false, [part("homelab-proxy", 6)]),
+  ],
+  sessions: ["demo-app", "developer-profile", "drinks-site", "gold-retail", "kira", "peak-theme", "shopswap", "web-shop"].map((name, i) => ({ name, running: i === 1 || i === 4, starting: i === 4, memMb: i === 1 ? 150 : 0 })),
+  liveSessions: [
+    { id: "266031", name: "Homelab scripts", where: "~", project: null, busy: true, startedAt: now - 3700, memMb: 214, managed: false },
+    { id: "4121", name: "Fix the featured blog card", where: "developer-profile", project: "developer-profile", busy: false, startedAt: now - 9 * 3600, memMb: 120, managed: true },
+  ],
+  alerts: [
+    { text: "Disk trend: disk usb reset", at: now - 7200, attention: true },
+    { text: "App heal: nextcloud recovered", at: now - 3 * 3600, attention: false },
+    { text: "Disk trend: disk Start Stop Count", at: now - 26 * 3600, attention: true },
+    { text: "Claude update: updated", at: now - 34 * 3600, attention: false },
+  ],
   claudeHi: { at: "08:00", lastAt: now - 3 * 3600, lastOk: true, lastText: "2/2", running: false },
   host: { name: "homelab", kernel: "7.0.0-1024-raspi", os: "Ubuntu 26.04 LTS", model: "Raspberry Pi 4 Model B Rev 1.5", cpus: 4, load: [0.42, 0.55, 0.61] },
   services: [{ name: "cloudflared", active: true }, { name: "docker", active: true }, { name: "ssh", active: true }, { name: "smbd", active: false }],

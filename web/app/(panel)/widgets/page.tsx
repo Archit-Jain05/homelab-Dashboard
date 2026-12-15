@@ -36,7 +36,6 @@ export default function WidgetsPage() {
   return (
     <div className="page max-w-[760px]">
       <header>
-        <h1 className="page-title">Widgets</h1>
         <p className="mt-1 text-muted">
           Show the Pi's status on your desktop and phone. Widgets use a read-only key: it shows the summary and cannot start, stop or open anything. It lasts a year; changing the dashboard
           password ends every key.

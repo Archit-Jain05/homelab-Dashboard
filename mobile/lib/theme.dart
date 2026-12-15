@@ -17,7 +17,7 @@ const warn = Color(0xFFF9A53F);
 const bad = Color(0xFFFB8A8A);
 
 /// App series for the memory bar (same order as web/lib/homelab.ts): an app keeps its colour by its place in id order.
-const series = [Color(0xFF33DBF5), Color(0xFF7B8CFF), Color(0xFFC08BFF), Color(0xFF9FB3C8)];
+const series = [Color(0xFF33DBF5), Color(0xFF7B8CFF), Color(0xFFC08BFF), Color(0xFF9FB3C8), Color(0xFFF07FC4), Color(0xFF2F9E94), Color(0xFFB9C46A), Color(0xFF4A78C8)];
 const systemColour = Color(0xFF55555C);
 const sessionsColour = Color(0xFFD7C49E); // Claude sessions in the memory bar (web: SESSIONS)
 

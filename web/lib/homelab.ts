@@ -1,6 +1,10 @@
 // What /api/snapshot returns (built by pi/helper.py). mobile/lib/homelab.dart mirrors it.
-export type App = { id: string; name: string; state: "running" | "stopped" | "unhealthy"; running: boolean; memMb: number; port: number | null; url?: string | null; protected: boolean }; // url: its public address (the Pi's proxy), if any
+/** One container of an app, with its own state. */
+export type Container = { name: string; state: "running" | "stopped" | "unhealthy"; memMb: number };
+export type App = { id: string; name: string; state: "running" | "stopped" | "unhealthy"; running: boolean; memMb: number; port: number | null; url?: string | null; protected: boolean; containers?: Container[] }; // url: its public address (the Pi's proxy), if any; containers: older helpers leave them out
 export type Session = { name: string; running: boolean; starting: boolean; memMb: number };
+/** A Claude Code session open on the Pi now, wherever it was started. managed: it runs inside a project's server, which already counts its memory. */
+export type LiveSession = { id: string; name: string; where: string; project: string | null; busy: boolean; startedAt: number; memMb: number; managed: boolean };
 export type Alert = { text: string; at: number; attention: boolean };
 /** The Claude "hi" sender: the daily time (or null), the last run (unix time, all accounts answered, "said/accounts"), running now. */
 export type ClaudeHi = { at: string | null; lastAt: number | null; lastOk: boolean | null; lastText: string; running: boolean };
@@ -14,7 +18,8 @@ export type Snapshot = {
   uptimeS?: number; // seconds since the Pi started (older helpers leave it out)
   backup: { at: number | null; ok: boolean; running: boolean };
   apps: App[];
-  sessions: Session[];
+  sessions: Session[]; // the projects in ~/repos, each with a session server that can be started
+  liveSessions?: LiveSession[]; // older helpers leave it out
   alerts: Alert[];
   claudeHi?: ClaudeHi; // older helpers leave it out
   host?: Host; // older helpers leave out host, services and net
@@ -29,7 +34,7 @@ export type Portal = { id: string; name: string; url: string; group: string }; /
 
 export const LOW_MEMORY_MB = 900;
 /** App series colours (DESIGN.md). An app keeps its colour: it is picked by the app's place in the id order, not by size. */
-const COLORS = ["#33dbf5", "#7b8cff", "#c08bff", "#9fb3c8"];
+const COLORS = ["#33dbf5", "#7b8cff", "#c08bff", "#9fb3c8", "#f07fc4", "#2f9e94", "#b9c46a", "#4a78c8"];
 const SYSTEM = "#55555c";
 const SESSIONS = "#d7c49e";
 
@@ -44,10 +49,20 @@ export function memory(s: Snapshot): { segments: Segment[]; freeMb: number; low:
   const segments = [
     ...apps.map((a, i) => ({ id: a.id, name: a.name, mb: a.running ? a.memMb : 0, color: COLORS[i % COLORS.length] })),
     { id: "system", name: "System", mb: s.systemMb, color: SYSTEM },
-    { id: "sessions", name: "Claude sessions", mb: s.sessions.filter((c) => c.running).reduce((sum, c) => sum + c.memMb, 0), color: SESSIONS },
+    { id: "sessions", name: "Claude sessions", mb: claude(s).memMb, color: SESSIONS },
   ];
   const freeMb = Math.max(0, s.totalMb - segments.reduce((sum, p) => sum + p.mb, 0));
   return { segments, freeMb, low: freeMb < LOW_MEMORY_MB };
+}
+
+/** Claude on the Pi: how many sessions run (open ones, and project servers with none open yet) and the memory they hold. */
+export function claude(s: Snapshot): { count: number; memMb: number } {
+  const live = s.liveSessions ?? [];
+  const servers = s.sessions.filter((p) => p.running);
+  return {
+    count: live.length + servers.filter((p) => !live.some((l) => l.managed && l.project === p.name)).length,
+    memMb: servers.reduce((sum, p) => sum + p.memMb, 0) + live.reduce((sum, l) => sum + (l.managed ? 0 : l.memMb), 0),
+  };
 }
 
 export const size = (mb: number) => (mb >= 1000 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`);

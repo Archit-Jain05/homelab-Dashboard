@@ -63,20 +63,28 @@ def public_links(text=None):
     return links
 
 
+def container_state(s):
+    """One container's docker State -> running, stopped or unhealthy."""
+    if s["Status"] == "restarting" or (s.get("Health") or {}).get("Status") == "unhealthy":
+        return "unhealthy"
+    return "running" if s["Status"] == "running" else "stopped"
+
+
 def group_apps(inspected, mem=container_mb, links=None):
-    """Containers -> one app per compose project."""
+    """Every container on the Pi -> one app per compose project, or per container started on its own; each app lists its containers."""
     groups = {}
     for c in inspected:
         project = (c["Config"].get("Labels") or {}).get("com.docker.compose.project") or c["Name"].lstrip("/")
         groups.setdefault(project, []).append(c)
     apps, links = [], public_links() if links is None else links
     for project, cs in groups.items():
-        states = [c["State"] for c in cs]
-        running = sum(s["Status"] == "running" for s in states)
-        sick = any(s["Status"] == "restarting" or (s.get("Health") or {}).get("Status") == "unhealthy" for s in states)
+        parts = sorted(({"name": c["Name"].lstrip("/"), "state": container_state(c["State"]),
+                         "memMb": mem(c["Id"]) if c["State"]["Status"] == "running" else 0} for c in cs), key=lambda p: p["name"])
+        running = sum(c["State"]["Status"] == "running" for c in cs)
+        sick = any(p["state"] == "unhealthy" for p in parts)
         state = "unhealthy" if sick or 0 < running < len(cs) else "running" if running else "stopped"
         apps.append({"id": project, "name": NAMES.get(project, project), "state": state, "running": running > 0,
-                     "memMb": sum(mem(c["Id"]) for c in cs if c["State"]["Status"] == "running"),
+                     "memMb": sum(p["memMb"] for p in parts), "containers": parts,
                      "port": LINK_PORTS.get(project), "url": links.get(LINK_PORTS.get(project)), "protected": project in PROTECTED})
     order = list(NAMES)
     return sorted(apps, key=lambda a: (order.index(a["id"]) if a["id"] in order else 99, a["id"]))
@@ -135,6 +143,32 @@ def sessions():
         running = kv.get("ActiveState") in ("active", "activating", "reloading")
         result.append({"name": name, "running": running, "starting": kv.get("ActiveState") == "activating", "memMb": mb if running else 0})
     return result
+
+
+LIVE_DIR = f"/home/{SESSION_USER}/.claude/sessions"
+
+
+def live_sessions(folder=None, proc="/proc"):
+    """Every Claude Code session open on the Pi now, wherever it was started (a terminal, a project's server): Claude keeps
+    <pid>.json per session. Only real ones count: the process must still run and have started when the file says."""
+    home, out = f"/home/{SESSION_USER}", []
+    for path in glob.glob(f"{glob.escape(folder or LIVE_DIR)}/*.json"):
+        try:
+            d = json.loads(read(path)[:20000])
+            pid = int(d["pid"])
+            stat = read(f"{proc}/{pid}/stat").rsplit(")", 1)[1].split()   # after the name, which may hold spaces
+            if str(d.get("procStart")) != stat[19]:
+                continue   # the number was reused by another program
+            rss = re.search(r"^VmRSS:\s+(\d+)", read(f"{proc}/{pid}/status"), re.M)
+            cwd = str(d.get("cwd") or "")
+            project = cwd[len(REPOS) + 1:].split("/")[0] if cwd.startswith(REPOS + "/") else None
+            where = "~" + cwd[len(home):] if cwd == home or cwd.startswith(home + "/") else cwd
+            out.append({"id": str(pid), "name": str(d.get("name") or project or where)[:80], "where": project or where[:80], "project": project,
+                        "busy": d.get("status") == "busy", "startedAt": int(d.get("startedAt") or 0) // 1000, "memMb": int(rss.group(1)) // 1024 if rss else 0,
+                        "managed": "claude-rc@" in read(f"{proc}/{pid}/cgroup")})   # its memory is already in the project's server
+        except (ValueError, KeyError, IndexError, TypeError):
+            continue
+    return sorted(out, key=lambda s: -s["startedAt"])
 
 
 def alert_text(stamp):
@@ -219,14 +253,14 @@ def reading():
 
 
 def snapshot():
-    r, apps, ses = reading(), group_apps(containers()), sessions()
+    r, apps, ses, live = reading(), group_apps(containers()), sessions(), live_sessions()
     used = r["totalMb"] - r["freeMb"]
-    listed = sum(a["memMb"] for a in apps) + sum(s["memMb"] for s in ses)
+    listed = sum(a["memMb"] for a in apps) + sum(s["memMb"] for s in ses) + sum(s["memMb"] for s in live if not s["managed"])
     errors = len(re.findall(r"I/O error|EXT4-fs error|usb [0-9.-]+: reset", run(["dmesg"])[1]))
     trend = list(history) or [r]
     uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
     return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
-            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "alerts": alerts(), "claudeHi": claude_hi(),
+            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "liveSessions": live, "alerts": alerts(), "claudeHi": claude_hi(),
             "host": host(), "services": services(), "net": {"rxBps": r["rxBps"], "txBps": r["txBps"]},
             "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend],
                        "load": [t.get("load", 0) for t in trend], "rx": [t.get("rxBps", 0) for t in trend], "tx": [t.get("txBps", 0) for t in trend]}}
@@ -269,16 +303,20 @@ def handle(action, target=None, runner=run):
     if action == "snapshot":
         return cached_snapshot()
     if action in ("app.start", "app.stop", "app.restart", "app.logs"):
-        found = {(c["Config"].get("Labels") or {}).get("com.docker.compose.project") for c in containers()}
-        if not isinstance(target, str) or target not in found:
+        # an app is a compose project, or a container started on its own (docker run); the same ids group_apps gives out
+        alone = {}
+        for c in containers():
+            project = (c["Config"].get("Labels") or {}).get("com.docker.compose.project")
+            alone[project or c["Name"].lstrip("/")] = not project
+        if not isinstance(target, str) or target not in alone:
             raise ValueError("unknown app")
         verb = action.split(".")[1]
         if verb == "logs":
-            code, out, err = runner(["docker", "compose", "-p", target, "logs", "--tail", "60", "--no-color"], 60)
+            code, out, err = runner(["docker", "logs", "--tail", "60", target] if alone[target] else ["docker", "compose", "-p", target, "logs", "--tail", "60", "--no-color"], 60)
             return {"logs": (out + err)[-40000:]}
         if target in PROTECTED and verb != "start":
             raise ValueError("this app keeps the dashboard reachable and cannot be stopped from here")
-        code, out, err = runner(["docker", "compose", "-p", target, verb], 300)
+        code, out, err = runner(["docker", verb, target] if alone[target] else ["docker", "compose", "-p", target, verb], 300)
     elif action in ("session.start", "session.stop"):
         if target not in repos():
             raise ValueError("unknown project")

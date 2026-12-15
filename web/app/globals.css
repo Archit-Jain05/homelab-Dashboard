@@ -78,6 +78,7 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .tile-title { font-size: 13px; font-weight: 500; color: var(--color-muted); }
   .tile-more { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0 2px; font-size: 12px; color: var(--color-muted); border-radius: 6px; transition: color 150ms; }
   .tile-more:hover { color: var(--color-ink); }
+  .tile-head .btn-icon + .tile-more { margin-left: 4px; }
   .value { font-family: var(--font-mono); font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .unit { font-family: var(--font-mono); font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--color-muted); margin-left: 4px; }
   @container (max-width: 150px) { .value { font-size: 18px; line-height: 24px; letter-spacing: -0.03em; } }
@@ -89,7 +90,6 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .rows > * + * { border-top: 1px solid var(--color-line); }
   .row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; }
   .slot { display: flex; justify-content: flex-end; width: 32px; flex-shrink: 0; }
-  .actions { display: flex; justify-content: flex-end; gap: 2px; width: 136px; flex-shrink: 0; }
   .confirm-tip {
     position: absolute; right: calc(100% + 6px); top: 50%; translate: 0 -50%; padding: 3px 10px; z-index: 5;
     border: 1px solid rgb(249 165 63 / 0.45); border-radius: 999px; background: var(--color-ground); color: var(--color-warn);
@@ -165,7 +165,7 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .navlink:hover, .navlink[aria-current="page"] { color: var(--color-ink); }
   .navlink[aria-current="page"] svg { color: var(--color-accent); }
   .navlink:disabled { cursor: progress; }
-  .rail-brand, .rail-logout { display: none; }
+  .rail-brand { display: none; }
   .nav-badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--color-raised); font: 500 10px/16px var(--font-mono); text-align: center; box-shadow: 0 0 0 2px var(--color-ground); }
   .nav-mark {
     position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 14px;
@@ -181,8 +181,7 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
       padding: 14px 10px 14px calc(10px + env(safe-area-inset-left)); border-top: 0; border-right: 1px solid var(--color-line);
     }
     .rail-brand { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 36px; }
-    .rail-brand-name { display: none; }
-    .rail-logout { display: flex; margin-top: auto; }
+    .rail-brand-name, .rail .light-word { display: none; }
     .nav-list { flex: 0 0 auto; flex-direction: column; }
     .navlink { flex: none; flex-direction: row; width: 44px; min-height: 40px; padding: 0; border-radius: 12px; }
     .nav-mark { border-radius: 12px; }
@@ -192,11 +191,10 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   @media (min-width: 1200px) and (min-height: 521px) {
     .rail { align-items: stretch; width: 208px; padding: 22px 12px; gap: 28px; }
     .rail-brand { justify-content: flex-start; padding: 0 10px; }
-    .rail-brand-name { display: inline; }
+    .rail-brand-name, .rail .light-word { display: inline; }
     .navlink { width: auto; justify-content: flex-start; gap: 12px; min-height: 38px; padding: 0 12px; font-size: 14px; }
     .nav-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; flex: 1; }
     .nav-badge { position: static; box-shadow: none; font-size: 11px; line-height: 18px; min-width: 20px; }
-    .rail-logout { width: auto; }
   }
   /* Short windows (a phone on its side): everything closer together, nothing stretched. */
   @media (orientation: landscape) and (max-height: 520px) {
@@ -206,15 +204,12 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
 
   /* ---- Pages. Each page is a size container, so its grids follow the room beside the rail, not the window. */
   .page { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 1520px; padding: 20px 16px 28px; container-type: inline-size; }
-  .page-narrow { max-width: 1080px; }
+  .page-narrow { max-width: 900px; }
   @media (min-width: 640px) { .page { padding: 24px 24px 32px; } }
   @media (min-width: 1200px) and (min-height: 521px) { .page { padding: 28px 32px 44px; gap: 24px; } }
   @media (orientation: landscape) and (max-height: 520px) { .page { gap: 12px; padding: 12px max(16px, env(safe-area-inset-right)) 20px 16px; } }
 
   .page-title { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
-  .status-title { font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
-  @media (max-width: 639px) { .status-title { font-size: 22px; line-height: 28px; } }
-  @media (orientation: landscape) and (max-height: 520px) { .status-title { font-size: 19px; line-height: 24px; } }
 
   /* ---- The bento: two, four or six equal columns, edges lined up both ways; later small tiles fill holes. */
   .cols { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
@@ -228,8 +223,25 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
     .cols { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
   }
   /* The management links: a full row on four columns (after services and host), a tall column on six. */
-  .t-manage { order: 1; }
-  @container (min-width: 960px) { .t-manage { order: 0; grid-column: span 2; } .t-manage.t2-wide { grid-row: span 2; } }
+  .t-manage { order: 4; }
+  @container (min-width: 960px) { .t-manage { order: 3; grid-column: span 2; } .t-manage.t2-wide { grid-row: span 2; } }
+  /* The overview's order: memory, the apps, the readings, then the rest. With room for it, the readings sit beside memory and the apps come under them. */
+  .o-first { order: -1; }
+  .o-apps { grid-column: 1 / -1; margin-block: 4px; }
+  .o-last { order: 3; }
+  .t-manage.o-last { order: 4; }
+  @container (min-width: 600px) { .o-apps { order: 2; margin-block: 8px; } }
+  @container (min-width: 960px) { .t-manage.o-last { order: 3; } }
+  /* Two columns that don't stretch each other: what you act on, and its settings. */
+  .split { display: grid; gap: 16px; align-items: start; }
+  @container (min-width: 860px) { .split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+  /* The Apps page: a card per app, two a row with room for it. An open log takes the whole row. */
+  .cards { display: grid; gap: 12px; }
+  @container (min-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .card-open { grid-column: 1 / -1; } }
+  .card-actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; margin-right: -6px; }
+  .boxes { margin: 6px 0 0 20px; border-top: 1px solid var(--color-line); padding-top: 6px; font-size: 13px; color: var(--color-muted); }
+  .boxes > li { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+  .boxes .dot { width: 6px; height: 6px; }
 
   /* Apps: two a row on phones, three on tablets and phones on their side, as many as fit on wide screens (five apps
      share one desktop row). MoneyMind's strip rule: the last row is never a lone tile beside a hole, so what is left
@@ -242,7 +254,11 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
     .app-grid > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
     .app-grid > :nth-last-child(2):nth-child(3n + 1), .app-grid > :last-child:nth-child(3n + 2) { grid-column: span 3; }
   }
-  @container (min-width: 860px) { .app-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; } }
+  @container (min-width: 860px) {
+    .app-grid { display: flex; flex-wrap: wrap; gap: 16px; }
+    .app-grid > * { flex: 1 1 calc((100% - (var(--per-row) - 1) * 16px) / var(--per-row) - 1px); }
+  }
+
 
   /* An app tile is one big link to the app, with its actions one step away in the corner. */
   .app-open { position: static; }
@@ -278,7 +294,6 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
     .rail .navlink { min-height: 44px; }
     .row { min-height: 48px; }
     .slot { width: 44px; }
-    .actions { width: 184px; }
     .field { min-height: 44px; }
     .field input, .input { font-size: 16px; } /* below 16px iOS zooms the page on focus */
     .input { min-height: 44px; }
@@ -364,7 +379,6 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
 }
 
 /* Notifications: the bell (top bar, rail) and the drawer that slides in from the right. */
-.rail-bell + .rail-logout { margin-top: 0; }
 .bell-badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--color-accent); color: var(--color-ground); font: 700 10px/16px var(--font-sans); text-align: center; }
 .bell-pop { animation: badge-pop 320ms var(--ease-out-expo); }
 @keyframes badge-pop { from { transform: scale(0.4); opacity: 0; } }
@@ -389,6 +403,18 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
 .drawer-section { margin-bottom: 4px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
 .mainbar { display: none; }
 @media (min-width: 640px), (orientation: landscape) and (max-height: 520px) {
-  .mainbar { display: flex; justify-content: flex-end; gap: 4px; padding: 12px 20px 0; }
-  .mainbar + .page { padding-top: 4px; }
+  .mainbar { display: flex; align-items: center; gap: 4px; width: 100%; max-width: 1520px; padding: 14px 18px 0 24px; }
+  .mainbar ~ * .page { padding-top: 14px; }
+}
+@media (min-width: 1200px) and (min-height: 521px) { .mainbar { padding: 20px 26px 0 32px; } .mainbar ~ * .page { padding-top: 18px; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .mainbar { padding: 6px 10px 0 16px; }
+  .mainbar ~ * .page { padding-top: 8px; }
+}
+
+/* A phone held upright: an app tile is its name, state and memory (the whole tile opens it), and the overview leaves out
+   what the bell, the Alerts page and the account panel already show. */
+@media (max-width: 639px) {
+  .app-where, .app-tile .app-arrow, .wide-only { display: none; }
+  .app-tile { gap: 2px; padding-block: 10px; }
 }

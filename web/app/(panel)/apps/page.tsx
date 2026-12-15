@@ -25,16 +25,14 @@ function Apps() {
   const d = data!;
   const apps = d.apps.filter((a) => a.name.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "All" || (filter === "Running") === a.running));
   const up = d.apps.filter((a) => a.state === "running").length;
+  const boxes = d.apps.flatMap((a) => a.containers ?? []);
 
   return (
-    <div className="page page-narrow">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="page-title">Apps</h1>
-          <p className="mt-1 text-muted">
-            {up} of {d.apps.length} running. Stop and restart ask you to confirm.
-          </p>
-        </div>
+    <div className="page">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <p className="text-muted">
+          {up} of {d.apps.length} apps running{boxes.length > 0 && `, ${boxes.filter((b) => b.state !== "stopped").length} of ${boxes.length} containers`}. Stop and restart ask you to confirm.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <label className="field">
             <Search size={14} strokeWidth={1.8} aria-hidden />
@@ -51,29 +49,30 @@ function Apps() {
         </div>
       </header>
 
-      <ul className="tile rows !gap-0 !py-1.5">
+      <ul className="cards">
         {apps.map((a) => {
           const open = logs?.id === a.id;
+          const href = a.running ? (a.url ?? (a.port && host ? `http://${host}:${a.port}` : null)) : null; // its public address, else the port on the Pi (Tailscale)
+          const parts = a.containers ?? [];
           return (
-            <li key={a.id} className="flex flex-col">
-              {/* on a phone the actions take their own line under the name, so the name is never cut to a letter */}
-              <div className="row max-sm:flex-wrap max-sm:gap-y-0">
+            <li key={a.id} data-slot className={`tile !gap-1 ${open ? "card-open" : ""}`}>
+              <div className="flex items-center gap-3">
                 <Dot tone={appTone(a.state)} />
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {a.name}
-                  {(a.url || a.port) && <span className="ml-2 font-mono text-xs font-normal text-muted max-sm:hidden">{a.url ? hostOf(a.url) : `port ${a.port}`}</span>}
-                </span>
-                {a.protected && (
-                  <span className="hidden text-xs text-muted sm:inline" title="Stopping it would cut off this dashboard">
-                    Always on
-                  </span>
-                )}
-                <span className={`w-20 text-xs max-sm:w-auto ${a.state === "running" ? "text-muted" : a.state === "unhealthy" ? "text-warn" : "text-bad"}`}>{stateWord(a.state)}</span>
-                <span className="hidden w-16 text-right font-mono text-xs text-muted sm:inline">{a.running ? size(a.memMb) : ""}</span>
-                <span className="actions max-sm:-mt-1 max-sm:w-auto max-sm:basis-full">
-                  {a.running && (a.url || (a.port && host)) && (
-                    // its public address when it has one, else the port on the Pi (Tailscale)
-                    <a href={a.url ?? `http://${host}:${a.port}`} target="_blank" rel="noreferrer" className="btn btn-icon" aria-label={`Open ${a.name}`} title={`Open ${a.name}${a.url ? ` (${a.url.replace("https://", "")})` : ""}`}>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <h2 className="truncate text-[15px] leading-6 font-medium">{a.name}</h2>
+                  <p className="caption truncate">
+                    <span className={a.state === "running" ? "" : a.state === "unhealthy" ? "text-warn" : "text-bad"}>{stateWord(a.state)}</span>
+                    {a.running && (
+                      <>
+                        , <span className="font-mono">{size(a.memMb)}</span>
+                      </>
+                    )}
+                    <span className="max-sm:hidden">{a.protected ? ", always on" : a.url ? `, ${hostOf(a.url)}` : a.port ? `, port ${a.port}` : ""}</span>
+                  </p>
+                </div>
+                <span className="card-actions">
+                  {href && (
+                    <a href={href} target="_blank" rel="noreferrer" className="btn btn-icon" aria-label={`Open ${a.name}`} title={`Open ${a.name}${a.url ? ` (${hostOf(a.url)})` : ""}`}>
                       <ExternalLink size={14} strokeWidth={1.8} aria-hidden />
                     </a>
                   )}
@@ -85,10 +84,24 @@ function Apps() {
                   {a.running && !a.protected && <Control action="app.stop" target={a.id} verb="Stop" name={a.name} icon={Square} />}
                 </span>
               </div>
+              {/* one container is the app itself: its state and memory are already above */}
+              {parts.length > 1 && (
+                <ul aria-label={`Containers of ${a.name}`} className="boxes">
+                  {parts.map((p) => (
+                    <li key={p.name}>
+                      <Dot tone={appTone(p.state)} />
+                      <span className="min-w-0 flex-1 truncate" title={p.name}>
+                        {p.name}
+                      </span>
+                      <span className={p.state === "running" ? "font-mono" : p.state === "unhealthy" ? "text-warn" : "text-bad"}>{p.state === "running" ? size(p.memMb) : stateWord(p.state)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {open && (
-                <section aria-label={`Logs of ${a.name}`} className="reveal mb-3 ml-[18px] rounded-2xl border border-line bg-ground/60 p-3">
+                <section aria-label={`Logs of ${a.name}`} className="reveal mt-2 rounded-2xl border border-line bg-ground/60 p-3">
                   <div className="flex items-center justify-between gap-3 pb-2">
-                    <h2 className="text-xs text-muted">Last log lines of {a.name}</h2>
+                    <h3 className="text-xs text-muted">Last log lines of {a.name}</h3>
                     <button type="button" onClick={() => showLogs(null)} className="btn btn-icon" aria-label="Close logs">
                       <X size={14} aria-hidden />
                     </button>
@@ -101,8 +114,8 @@ function Apps() {
             </li>
           );
         })}
-        {!apps.length && <li className="py-3 text-muted">No app matches. Clear the search or pick All.</li>}
       </ul>
+      {!apps.length && <p className="text-muted">No app matches. Clear the search or pick All.</p>}
     </div>
   );
 }

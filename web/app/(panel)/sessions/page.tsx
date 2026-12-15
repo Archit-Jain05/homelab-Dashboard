@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock, LoaderCircle, Play, Send, Square } from "lucide-react";
-import { ago, memory, size, when, type ClaudeHi } from "@/lib/homelab";
+import { Clock, LoaderCircle, Send } from "lucide-react";
+import { ago, claude, memory, size, when, type ClaudeHi } from "@/lib/homelab";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
-import { Control, Dot } from "@/components/panel/ui";
+import { LiveRow, ProjectRow } from "@/components/panel/Sessions";
 
 export default function SessionsPage() {
   return (
@@ -19,37 +19,50 @@ function Sessions() {
   const { data } = useHomelab();
   const d = data!;
   const mem = memory(d);
-  const running = d.sessions.filter((s) => s.running);
-  const used = running.reduce((sum, s) => sum + s.memMb, 0);
+  const { count, memMb } = claude(d);
+  const live = d.liveSessions ?? [];
+  const projects = [...d.sessions].sort((a, b) => Number(b.running) - Number(a.running)); // the ones that are on come first
 
   return (
-    <div className="page page-narrow">
-      <header>
-        <h1 className="page-title">Claude sessions</h1>
-        <p className="mt-1 text-muted">
-          {running.length ? `${running.length} running, using ${size(used)}.` : "None running."} {size(mem.freeMb)} free{mem.low ? ": stop one before starting another." : "."}
-        </p>
-      </header>
+    <div className="page">
+      <p className="text-muted">
+        {count ? `${count} running, using ${size(memMb)}.` : "None running."} {size(mem.freeMb)} of memory free{mem.low ? ": stop one before starting another." : "."}
+      </p>
 
-      <ul className="tile rows !gap-0 !py-1.5">
-        {d.sessions.map((s) => (
-          <li key={s.name} className="row">
-            <Dot tone={s.starting ? "warn" : s.running ? "ok" : "idle"} pulse={s.starting} />
-            <span className="min-w-0 flex-1 truncate font-medium" title={s.name}>
-              {s.name}
-            </span>
-            <span className={`text-xs ${s.starting ? "text-warn" : s.running ? "text-ok" : "text-muted"}`}>{s.starting ? "Starting or retrying" : s.running ? <>Running, <span className="font-mono">{size(s.memMb)}</span></> : "Stopped"}</span>
-            <span className="slot">
-              {s.running ? <Control action="session.stop" target={s.name} verb="Stop" name={s.name} icon={Square} /> : <Control action="session.start" target={s.name} verb="Start" name={s.name} icon={Play} />}
-            </span>
-          </li>
-        ))}
-        {!d.sessions.length && <li className="py-3 text-muted">No sessions are set up on the Pi.</li>}
-      </ul>
+      <div className="split">
+        <div className="flex min-w-0 flex-col gap-4">
+          {d.liveSessions && (
+            <section aria-labelledby="open-title" className="tile">
+              <h2 id="open-title" className="text-[15px] font-semibold">
+                Open now
+              </h2>
+              <ul className="rows -mt-1">
+                {live.map((s) => (
+                  <LiveRow key={s.id} s={s} />
+                ))}
+                {!live.length && <li className="py-2 text-muted">No Claude session is open on the Pi.</li>}
+              </ul>
+            </section>
+          )}
 
-      <p className="text-xs text-muted">Each session is a Claude Code Remote Control server for one project. Stopping one asks you to confirm.</p>
+          <section aria-labelledby="projects-title" className="tile">
+            <div>
+              <h2 id="projects-title" className="text-[15px] font-semibold">
+                Projects
+              </h2>
+              <p className="mt-1 text-muted">Start one to open sessions for it from the Claude app. Stopping asks you to confirm.</p>
+            </div>
+            <ul className="rows">
+              {projects.map((s) => (
+                <ProjectRow key={s.name} s={s} />
+              ))}
+              {!projects.length && <li className="py-2 text-muted">No projects in ~/repos on the Pi yet.</li>}
+            </ul>
+          </section>
+        </div>
 
-      {d.claudeHi && <HiSender hi={d.claudeHi} />}
+        {d.claudeHi && <HiSender hi={d.claudeHi} />}
+      </div>
     </div>
   );
 }
@@ -64,13 +77,13 @@ function HiSender({ hi }: { hi: ClaudeHi }) {
   const sending = hi.running || busy === "claude.hi ";
   const [said, of] = hi.lastText.split("/");
   const last = hi.lastAt
-    ? `Last run ${ago(hi.lastAt)}: ${hi.lastOk ? `every account said hi (${of})` : `${said} of ${of} accounts said hi; check the logins with cswap list`}.`
+    ? `Last run ${ago(hi.lastAt)}: ${hi.lastOk ? (of === "1" ? "the account said hi" : of === "2" ? "both accounts said hi" : `all ${of} accounts said hi`) : `${said} of ${of} accounts said hi; check the logins with cswap list`}.`
     : "It hasn't run yet.";
 
   return (
-    <section aria-label="Start the 5-hour windows" className="tile gap-3">
+    <section aria-label="Daily Claude hi" className="tile gap-3">
       <div>
-        <h2 className="text-[15px] font-semibold">Start the 5-hour windows</h2>
+        <h2 className="text-[15px] font-semibold">Daily Claude hi</h2>
         <p className="mt-1 text-muted">Says a short hi from every Claude account on the Pi, so each account&apos;s 5-hour window starts counting.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -83,10 +96,12 @@ function HiSender({ hi }: { hi: ClaudeHi }) {
           <span className="text-muted">Every day at</span>
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="bg-transparent font-mono text-ink" />
         </label>
-        <button type="button" onClick={() => act("claude.schedule", time)} disabled={!!busy || !/^\d\d:\d\d$/.test(time) || time === hi.at} className="btn">
-          {busy === `claude.schedule ${time}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : null}
-          {hi.at ? "Change time" : "Turn on"}
-        </button>
+        {time !== hi.at && (
+          <button type="button" onClick={() => act("claude.schedule", time)} disabled={!!busy || !/^\d\d:\d\d$/.test(time)} className="btn">
+            {busy === `claude.schedule ${time}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : null}
+            {hi.at ? "Change time" : "Turn on"}
+          </button>
+        )}
         {hi.at && (
           <button type="button" onClick={() => act("claude.schedule", "off")} disabled={!!busy} className="btn">
             Turn off

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, Bot, Box, Folder, LayoutGrid, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { claude } from "@/lib/homelab";
 import { useHomelab } from "./Data";
 import { NoticeBell, NoticeDrawer, useNotices } from "./Notifications";
 import { AccountButton, AccountDrawer, useAccount } from "./Account";
-import { Dot, headline } from "./ui";
+import { Dot } from "./ui";
 
 type Item = { label: string; href: string; icon: LucideIcon; badge?: number; warn?: boolean };
 
@@ -25,7 +26,7 @@ export default function Frame({ children }: { children: ReactNode }) {
 
   const down = data ? data.apps.filter((a) => a.state !== "running").length : 0;
   const attention = data ? data.alerts.filter((a) => a.attention).length : 0;
-  const sessions = data ? data.sessions.filter((s) => s.running).length : 0;
+  const sessions = data ? claude(data).count : 0;
   const items: Item[] = [
     { label: "Overview", href: "/", icon: LayoutGrid },
     { label: "Apps", href: "/apps", icon: Box, badge: down || undefined, warn: true },
@@ -35,6 +36,7 @@ export default function Frame({ children }: { children: ReactNode }) {
     { label: "Files", href: "/files", icon: Folder },
   ];
   const active = items.find((i) => (i.href === "/" ? path === "/" : path.startsWith(i.href)))?.href;
+  const title = path.startsWith("/sessions") ? "Claude sessions" : path.startsWith("/widgets") ? "Widgets" : (items.find((i) => i.href === active)?.label ?? "Overview");
 
   // Move the highlight under the active link; it slides there because only its position changes. Rotating a phone
   // switches between the tab bar and the rail, which fires resize, so the highlight follows.
@@ -48,11 +50,11 @@ export default function Frame({ children }: { children: ReactNode }) {
     return () => removeEventListener("resize", place);
   }, [active]);
 
-  const status = data ? headline(data, error) : null;
-  const light = status && (
-    <span className="flex items-center" title={status.text}>
-      <Dot tone={status.tone} pulse={!!error} />
-      <span className="sr-only">{status.text}</span>
+  // Only whether the readings are live. What is wrong on the Pi has its own places: the bell and the nav's counts.
+  const light = data && (
+    <span className="flex items-center gap-2 text-xs text-muted" title={error || "A fresh reading every 5 seconds"}>
+      <Dot tone={error ? "bad" : "ok"} pulse={!!error} />
+      <span className="light-word">{error ? "Offline" : "Live"}</span>
     </span>
   );
 
@@ -64,9 +66,8 @@ export default function Frame({ children }: { children: ReactNode }) {
 
       <header className="topbar">
         <Server size={18} strokeWidth={1.7} className="text-accent" aria-hidden />
-        <span className="font-semibold">homelab</span>
+        <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{path === "/" ? "homelab" : title}</h1>
         {light}
-        <span className="ml-auto" />
         <NoticeBell n={notes} />
         <AccountButton a={account} />
       </header>
@@ -93,12 +94,12 @@ export default function Frame({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </div>
-
       </nav>
 
       <main id="main" tabIndex={-1} className="main ground">
-        {/* top right on tablets and wider (phones held upright have them in the top bar) */}
+        {/* tablets and wider (phones held upright have all of this in the top bar) */}
         <div className="mainbar">
+          <h1 className="page-title min-w-0 flex-1 truncate">{title}</h1>
           <NoticeBell n={notes} />
           <AccountButton a={account} />
         </div>

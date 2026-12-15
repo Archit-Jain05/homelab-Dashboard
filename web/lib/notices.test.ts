@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Snapshot } from "./homelab";
+import { claude, memory, type Snapshot } from "./homelab";
 import { keepRead, notices, unread } from "./notices";
 
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -31,5 +31,18 @@ describe("notices", () => {
     const kept = keepRead(read, after);
     expect(kept).not.toContain("app:mm:stopped");
     expect(unread(notices(snap()), kept)).toBe(1); // MoneyMind stops again: unread
+  });
+});
+
+describe("claude", () => {
+  it("counts every open session once, and its memory once", () => {
+    const live = (id: string, project: string | null, managed: boolean, memMb: number) => ({ id, name: id, where: project ?? "~", project, busy: false, startedAt: 1, memMb, managed });
+    const d = snap({
+      sessions: [{ name: "Kira", running: true, starting: false, memMb: 150 }, { name: "Shop", running: true, starting: false, memMb: 60 }, { name: "Off", running: false, starting: false, memMb: 0 }],
+      liveSessions: [live("terminal", null, false, 200), live("in Kira", "Kira", true, 90)],
+    });
+    expect(claude(d)).toEqual({ count: 3, memMb: 410 }); // the terminal, the one inside Kira's server, and Shop's server waiting
+    expect(memory(d).segments.at(-1)?.mb).toBe(410);
+    expect(claude(snap())).toEqual({ count: 0, memMb: 0 }); // an older helper
   });
 });

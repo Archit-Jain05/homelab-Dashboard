@@ -21,8 +21,7 @@ function Alerts() {
   return (
     <div className="page page-narrow">
       <header>
-        <h1 className="page-title">Alerts</h1>
-        <p className="mt-1 text-muted">
+        <p className="text-muted">
           {d.alerts.length ? `${d.alerts.length} in the last 14 days${attention ? `, ${attention} ${attention === 1 ? "needs" : "need"} attention` : ""}.` : "Nothing in the last 14 days."} The same alerts go to Discord.
         </p>
       </header>

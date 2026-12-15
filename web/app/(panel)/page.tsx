@@ -32,6 +32,7 @@ import { CRITICAL, hostOf, loadPct, rate } from "@/lib/format";
 import { groupPortals } from "@/lib/portals";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
+import { LiveRow, ProjectRow } from "@/components/panel/Sessions";
 import { appTone, Control, Dot, Spark, stateWord, Ticker, Tile, TONE_TEXT, type Tone } from "@/components/panel/ui";
 
 const LINE: Record<Tone, string> = { ok: "var(--color-accent)", idle: "var(--color-accent)", warn: "var(--color-warn)", bad: "var(--color-bad)" };
@@ -50,7 +51,7 @@ export default function Overview() {
 let firstPaint = true; // tiles arrive once per visit, not on every return to this page
 
 function Home() {
-  const { data, error, busy, act, live, beat, logs, showLogs } = useHomelab();
+  const { data, busy, act, live, beat, logs, showLogs } = useHomelab();
   const [arrive] = useState(() => {
     const first = firstPaint;
     firstPaint = false;
@@ -76,6 +77,8 @@ function Home() {
   const hi = d.claudeHi;
   const sending = !!hi && (hi.running || busy === "claude.hi ");
   const groups = groupPortals(d.portals ?? []);
+  const liveNow = d.liveSessions ?? [];
+  const ready = d.sessions.filter((p) => p.running && !liveNow.some((l) => l.managed && l.project === p.name));
   const logApp = logs && d.apps.find((a) => a.id === logs.id);
 
   // The legend names the three biggest running apps; the rest are summed into one line.
@@ -85,11 +88,9 @@ function Home() {
 
   return (
     <div className="page">
-      {/* What needs a look now lives in the notification drawer (the bell), not a headline. */}
-      <h1 className="sr-only">Overview{error ? `: ${error}. Showing the last reading.` : ""}</h1>
-
+      {/* One grid. Phones read it in this order (memory, apps, readings, the rest); wide screens put the readings beside memory. */}
       <div className="cols">
-        <Tile title="Memory free" i={at()} className="w2 t2" extra={<span className="caption ml-auto font-mono">of {size(d.totalMb)}</span>}>
+        <Tile title="Memory free" i={at()} className="w2 t2 o-first" extra={<span className="caption ml-auto font-mono">of {size(d.totalMb)}</span>}>
           <div className="flex items-baseline gap-2">
             <Ticker value={free} className={`hero-figure ${mem.low ? "text-bad" : ""}`} />
             <span className="font-mono text-lg text-muted">{unit}</span>
@@ -122,6 +123,39 @@ function Home() {
             </ul>
           </div>
         </Tile>
+
+        <section aria-labelledby="apps-title" className="o-apps flex flex-col gap-2">
+          <div className="flex min-h-8 items-center gap-3">
+            <h2 id="apps-title" className="text-[15px] font-semibold">
+              Apps
+            </h2>
+            <span className="caption font-mono">
+              {up}/{d.apps.length} running
+            </span>
+            <Link href="/apps" className="tile-more">
+              All apps
+              <ChevronRight size={14} strokeWidth={1.8} aria-hidden />
+            </Link>
+          </div>
+          <ul className="app-grid" style={{ "--per-row": perRow(d.apps.length) } as React.CSSProperties}>
+            {d.apps.map((a) => (
+              <AppTile key={a.id} a={a} color={colour.get(a.id)!} i={at()} open={menu === a.id} onMenu={() => setMenu(menu === a.id ? "" : a.id)} />
+            ))}
+          </ul>
+          {logApp && (
+            <section aria-label={`Logs of ${logApp.name}`} className="tile reveal">
+              <div className="tile-head">
+                <h3 className="tile-title">Last log lines of {logApp.name}</h3>
+                <button type="button" onClick={() => showLogs(null)} className="btn btn-icon -my-1.5 ml-auto" aria-label="Close logs">
+                  <X size={14} aria-hidden />
+                </button>
+              </div>
+              <pre tabIndex={0} className="max-h-72 overflow-auto font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-muted">
+                {logs.text}
+              </pre>
+            </section>
+          )}
+        </section>
 
         <Reading title="Temperature" i={at()} value={`${d.tempC}`} unit="°C" tone={hot ? "bad" : "ok"} spark={temps} caption={hot ? "Hot: check the fan" : temps.length > 1 ? `Cool · ${Math.min(...temps)}\u2060–\u2060${Math.max(...temps)}\u00a0°C this hour` : "Cool"} />
 
@@ -173,7 +207,7 @@ function Home() {
 
         {hi && (
           <Tile
-            title="Claude windows"
+            title="Daily Claude hi"
             i={at()}
             className="w2"
             more={{ href: "/sessions", label: "Schedule" }}
@@ -183,67 +217,28 @@ function Home() {
               </button>
             }
           >
-            <Ticker value={sending ? "Saying hi" : hi.at ? `Daily ${hi.at}` : "Off"} className="value" />
+            <Ticker value={sending ? "Saying hi" : hi.at ? `Every day ${hi.at}` : "Off"} className="value" />
             <p className={`caption mt-auto ${hi.lastAt && !hi.lastOk ? "text-bad" : ""}`} title={hi.lastAt ? when(hi.lastAt) : undefined}>
               {hi.lastAt ? `Last run ${ago(hi.lastAt)}: ${hi.lastText.replace("/", " of ")} accounts said hi` : "Hasn't run yet"}. Starts each account's 5-hour window.
             </p>
           </Tile>
         )}
-      </div>
 
-      <section aria-labelledby="apps-title" className="flex flex-col gap-3">
-        <div className="flex min-h-8 items-center gap-3">
-          <h2 id="apps-title" className="text-[15px] font-semibold">
-            Apps
-          </h2>
-          <span className="caption font-mono">
-            {up}/{d.apps.length} running
-          </span>
-          <Link href="/apps" className="tile-more">
-            All apps
-            <ChevronRight size={14} strokeWidth={1.8} aria-hidden />
-          </Link>
-        </div>
-        <ul className="app-grid">
-          {d.apps.map((a) => (
-            <AppTile key={a.id} a={a} color={colour.get(a.id)!} i={at()} open={menu === a.id} onMenu={() => setMenu(menu === a.id ? "" : a.id)} />
-          ))}
-        </ul>
-        {logApp && (
-          <section aria-label={`Logs of ${logApp.name}`} className="tile reveal">
-            <div className="tile-head">
-              <h3 className="tile-title">Last log lines of {logApp.name}</h3>
-              <button type="button" onClick={() => showLogs(null)} className="btn btn-icon -my-1.5 ml-auto" aria-label="Close logs">
-                <X size={14} aria-hidden />
-              </button>
-            </div>
-            <pre tabIndex={0} className="max-h-72 overflow-auto font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-muted">
-              {logs.text}
-            </pre>
-          </section>
-        )}
-      </section>
-
-      <div className="cols">
-        <Tile title="Claude sessions" i={at()} className="w2" more={{ href: "/sessions", label: "All sessions" }}>
+        <Tile title="Claude sessions" i={at()} className="w2 o-last" more={{ href: "/sessions", label: "All sessions" }}>
+          {/* what is open or ready now; the projects that are off are on their own page */}
           <ul className="rows">
-            {d.sessions.map((s) => (
-              <li key={s.name} className="row">
-                <Dot tone={s.starting ? "warn" : s.running ? "ok" : "idle"} pulse={s.starting} />
-                <span className="min-w-0 flex-1 truncate font-medium" title={s.name}>
-                  {s.name}
-                </span>
-                <span className={`text-xs ${s.starting ? "text-warn" : "text-muted"} ${s.running ? "font-mono" : ""}`}>{s.starting ? "Starting" : s.running ? size(s.memMb) : "Stopped"}</span>
-                <span className="slot">
-                  {s.running ? <Control action="session.stop" target={s.name} verb="Stop" name={s.name} icon={Square} /> : <Control action="session.start" target={s.name} verb="Start" name={s.name} icon={Play} />}
-                </span>
-              </li>
+            {liveNow.slice(0, 5).map((l) => (
+              <LiveRow key={l.id} s={l} />
             ))}
-            {!d.sessions.length && <li className="py-2 text-muted">No sessions are set up on the Pi.</li>}
+            {ready.map((p) => (
+              <ProjectRow key={p.name} s={p} />
+            ))}
+            {!liveNow.length && !ready.length && <li className="py-2 text-muted">None open. Start one for a project under All sessions.</li>}
+            {liveNow.length > 5 && <li className="caption py-2.5">{liveNow.length - 5} more open</li>}
           </ul>
         </Tile>
 
-        <Tile title="Latest alerts" i={at()} className="w2" more={{ href: "/alerts", label: d.alerts.length > 3 ? `All ${d.alerts.length}` : "Alerts" }}>
+        <Tile title="Latest alerts" i={at()} className="wide-only w2 o-last" more={{ href: "/alerts", label: d.alerts.length > 3 ? `All ${d.alerts.length}` : "Alerts" }}>
           {d.alerts.length ? (
             <ul className="rows">
               {d.alerts.slice(0, 3).map((a) => (
@@ -262,7 +257,7 @@ function Home() {
         </Tile>
 
         {groups.length > 0 && (
-          <Tile title="Manage" i={at()} className={`t-manage full ${d.services?.length || d.host ? "t2-wide" : ""}`}>
+          <Tile title="Manage" i={at()} className={`t-manage o-last full ${d.services?.length || d.host ? "t2-wide" : ""}`}>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(176px,1fr))] gap-x-6 gap-y-3">
               {groups.map((g) => (
                 <div key={g.group} className="flex flex-col">
@@ -294,7 +289,7 @@ function Home() {
         )}
 
         {!!d.services?.length && (
-          <Tile title="Services" i={at()} className="w2">
+          <Tile title="Services" i={at()} className="w2 o-last">
             <ul className="rows">
               {d.services.map((s) => (
                 <li key={s.name} className="row">
@@ -309,7 +304,7 @@ function Home() {
         )}
 
         {d.host && (
-          <Tile title="This Pi" i={at()} className="w2">
+          <Tile title="This Pi" i={at()} className="wide-only w2 o-last">
             <dl className="rows">
               {[
                 ["Model", d.host.model],
@@ -328,22 +323,6 @@ function Home() {
           </Tile>
         )}
       </div>
-
-      <p className="caption">
-        Need a shell or a file?{" "}
-        <Link href="/terminal" className="link-quiet">
-          Terminal
-        </Link>{" "}
-        and{" "}
-        <Link href="/files" className="link-quiet">
-          Files
-        </Link>{" "}
-        ask for your password again. Want this on your desktop or home screen?{" "}
-        <Link href="/widgets" className="link-quiet">
-          Widgets
-        </Link>
-        .
-      </p>
     </div>
   );
 }
@@ -392,22 +371,27 @@ function Reading({
   );
 }
 
+/** App tiles in a wide row: up to six; more apps share full, even rows instead of leaving one alone on the last. */
+const perRow = (n: number) => Math.ceil(n / Math.ceil(Math.max(n, 1) / 6));
+
 /** An app as a tile: the whole tile opens the app in a new tab; start, stop, restart and logs sit one step away in the corner. */
 function AppTile({ a, color, i, open, onMenu }: { a: App; color: string; i?: number; open: boolean; onMenu: () => void }) {
   const { host, logs, showLogs } = useHomelab();
   // its public address when it has one, else its port on the Pi (over Tailscale)
   const href = a.running ? (a.url ?? (a.port && host ? `http://${host}:${a.port}` : null)) : null;
-  const where = a.url ? hostOf(a.url) : a.port ? `port ${a.port}` : a.protected ? "Always on" : "No web page";
+  const parts = a.containers?.length ?? 1;
+  const where = a.url ? hostOf(a.url) : a.port ? `port ${a.port}` : a.protected ? "Always on" : parts > 1 ? `${parts} containers` : "No web page";
   const tone = appTone(a.state);
   const logsOpen = logs?.id === a.id;
 
   return (
-    <li data-slot className={`tile app-tile min-h-[124px] ${href ? "tile-act" : ""} ${i !== undefined ? "arrive" : ""}`} style={i !== undefined ? ({ "--i": i } as React.CSSProperties) : undefined}>
+    <li data-slot className={`tile app-tile ${href ? "tile-act" : ""} ${i !== undefined ? "arrive" : ""}`} style={i !== undefined ? ({ "--i": i } as React.CSSProperties) : undefined}>
       <div className="-my-1.5 -mr-2 flex items-center gap-2.5">
         <span aria-hidden className="swatch" style={{ background: color }} />
         {href ? (
           <a href={href} target="_blank" rel="noreferrer" className="app-open min-w-0 flex-1 truncate text-[15px] font-medium" title={`Open ${a.name}${a.url ? ` (${hostOf(a.url)})` : ""}`}>
             {a.name}
+            <ArrowUpRight size={14} strokeWidth={1.8} className="app-arrow ml-1 inline text-muted" aria-hidden />
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
         ) : (
@@ -422,7 +406,7 @@ function AppTile({ a, color, i, open, onMenu }: { a: App; color: string; i?: num
         <span className={a.state === "running" ? "" : TONE_TEXT[tone]}>{stateWord(a.state)}</span>
         {a.running && <span className="ml-auto font-mono text-muted">{size(a.memMb)}</span>}
       </div>
-      <div className="mt-auto flex min-h-8 items-center justify-end gap-1">
+      <div className={`mt-auto flex min-h-8 items-center justify-end gap-1 ${open || a.state === "stopped" ? "" : "app-where"}`}>
         {open ? (
           <span className="fade-in flex items-center gap-0.5">
             <button type="button" onClick={() => showLogs(logsOpen ? null : a)} aria-label={`Logs of ${a.name}`} aria-pressed={logsOpen} title={`Logs of ${a.name}`} className={`btn btn-icon ${logsOpen ? "!text-accent" : ""}`}>
@@ -437,12 +421,9 @@ function AppTile({ a, color, i, open, onMenu }: { a: App; color: string; i?: num
             <Control action="app.start" target={a.id} verb="Start" name={a.name} icon={Play} text />
           </span>
         ) : (
-          <>
-            <span className="caption min-w-0 flex-1 truncate font-mono" title={a.url ?? undefined}>
-              {where}
-            </span>
-            {href && <ArrowUpRight size={16} strokeWidth={1.8} className="app-arrow shrink-0 text-muted" aria-hidden />}
-          </>
+          <span className="caption min-w-0 flex-1 truncate" title={a.url ?? undefined}>
+            {where}
+          </span>
         )}
       </div>
     </li>

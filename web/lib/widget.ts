@@ -1,6 +1,6 @@
 // The small, read-only summary the desktop and phone widgets show (/api/widget). Flat keys in a fixed order, so even a
 // regex-based reader (Rainmeter's WebParser) can pick values out without a JSON parser.
-import { ago, memory, type Snapshot } from "./homelab";
+import { ago, claude, memory, type Snapshot } from "./homelab";
 
 /** "3 days 4 h", "12 h 31 min", "8 min": how long the Pi has been up. */
 export function uptime(seconds?: number) {
@@ -21,7 +21,7 @@ export function widgetSummary(s: Snapshot, now = Date.now()) {
     ok: wrong.length === 0 && s.diskErrors === 0,
     appsUp: s.apps.length - wrong.length,
     appsTotal: s.apps.length,
-    sessions: s.sessions.filter((c) => c.running).length,
+    sessions: claude(s).count,
     freeMb: free,
     totalMb: s.totalMb,
     usedPct: Math.round((100 * (s.totalMb - free)) / s.totalMb),

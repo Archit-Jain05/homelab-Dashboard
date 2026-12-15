@@ -13,10 +13,9 @@ export async function shell(path: string, init: RequestInit, onLocked: () => voi
 
 export const reason = async (res: Response | null) => (res ? ((await res.json().catch(() => null))?.error ?? "That did not work") : "Cannot reach the dashboard server");
 
-const TITLES = { "/terminal": "Terminal", "/files": "Files" };
 
 /** The shared frame for the two powerful pages: they ask for the password again before showing anything. */
-export default function Locked({ page, children }: { page: "/terminal" | "/files"; children: (onLocked: () => void) => ReactNode }) {
+export default function Locked({ children }: { children: (onLocked: () => void) => ReactNode }) {
   const [open, setOpen] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,15 +49,16 @@ export default function Locked({ page, children }: { page: "/terminal" | "/files
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-ground px-4 py-2 sm:px-6">
-        <h1 className="text-[17px] font-semibold">{TITLES[page]}</h1>
-        {open && (
+      {/* the page's name is in the bar above */}
+      {open && (
+        <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2 text-xs text-muted sm:px-6">
+          Locks by itself after 30 minutes without input.
           <button type="button" onClick={lock} className="btn">
             <Lock size={14} strokeWidth={1.8} aria-hidden />
             Lock
           </button>
-        )}
-      </header>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col">
         {open && children(onLocked)}
         {open === false && (

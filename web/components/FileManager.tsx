@@ -202,5 +202,5 @@ function Browser({ onLocked }: { onLocked: () => void }) {
 }
 
 export default function FileManager() {
-  return <Locked page="/files">{(onLocked) => <Browser onLocked={onLocked} />}</Locked>;
+  return <Locked>{(onLocked) => <Browser onLocked={onLocked} />}</Locked>;
 }

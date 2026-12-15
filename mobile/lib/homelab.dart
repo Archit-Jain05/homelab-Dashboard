@@ -5,6 +5,16 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+/// One container of an app, with its own state.
+class Part {
+  Part.fromJson(Map<String, dynamic> j)
+      : name = j['name'],
+        state = j['state'],
+        memMb = (j['memMb'] as num).toInt();
+  final String name, state;
+  final int memMb;
+}
+
 class App {
   App.fromJson(Map<String, dynamic> j)
       : id = j['id'],
@@ -14,7 +24,9 @@ class App {
         memMb = j['memMb'],
         port = j['port'],
         url = j['url'],
-        protected = j['protected'];
+        protected = j['protected'],
+        containers = [for (final c in (j['containers'] as List?) ?? const []) Part.fromJson(c)];
+  final List<Part> containers; // empty from older helpers
   final String id, name, state;
   final bool running, protected;
   final int memMb;
@@ -23,6 +35,24 @@ class App {
 
   /// Where Open goes: its public address when the proxy has one, else its port on the Pi. Null: nothing to open.
   Uri? link(Uri server) => url != null ? Uri.parse(url!) : port == null ? null : server.replace(scheme: 'http', port: port, path: '/');
+}
+
+/// A Claude Code session open on the Pi now, wherever it was started. [managed]: it runs inside a project's server, which
+/// already counts its memory.
+class LiveSession {
+  LiveSession.fromJson(Map<String, dynamic> j)
+      : id = j['id'],
+        name = j['name'],
+        where = j['where'],
+        project = j['project'],
+        busy = j['busy'] == true,
+        managed = j['managed'] == true,
+        startedAt = (j['startedAt'] as num).toInt(),
+        memMb = (j['memMb'] as num).toInt();
+  final String id, name, where;
+  final String? project;
+  final bool busy, managed;
+  final int startedAt, memMb;
 }
 
 class Session {
@@ -104,6 +134,7 @@ class Snapshot {
         backupRunning = j['backup']['running'],
         apps = [for (final a in j['apps']) App.fromJson(a)],
         sessions = [for (final s in j['sessions']) Session.fromJson(s)],
+        live = [for (final s in (j['liveSessions'] as List?) ?? const []) LiveSession.fromJson(s)],
         alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool)],
         memoryTrend = _numbers(j['trends']['memory']),
         tempTrend = _numbers(j['trends']['temp']),
@@ -121,7 +152,8 @@ class Snapshot {
   final int? diskGb, uptimeS, backupAt;
   final bool backupOk, backupRunning;
   final List<App> apps;
-  final List<Session> sessions;
+  final List<Session> sessions; // the projects in ~/repos, each with a session server that can be started
+  final List<LiveSession> live; // every Claude session open on the Pi now; empty from older helpers
   final List<({String text, int at, bool attention})> alerts;
   final List<double> memoryTrend, tempTrend, diskTrend, loadTrend, rxTrend, txTrend; // one reading a minute, oldest first
   // Older helpers leave these out: null or empty.
@@ -131,10 +163,15 @@ class Snapshot {
   final ({int rx, int tx})? net; // bytes a second, now
   final List<Portal> portals;
 
+  /// Claude on the Pi: how many sessions run (open ones, and project servers with none open yet) and the memory they hold.
+  int get claudeCount => live.length + sessions.where((p) => p.running && !live.any((l) => l.managed && l.project == p.name)).length;
+  int get claudeMb =>
+      sessions.where((p) => p.running).fold<int>(0, (sum, p) => sum + p.memMb) + live.where((l) => !l.managed).fold<int>(0, (sum, l) => sum + l.memMb);
+
   int get freeMb {
     final used = systemMb +
         apps.where((a) => a.running).fold<int>(0, (sum, a) => sum + a.memMb) +
-        sessions.where((s) => s.running).fold<int>(0, (sum, s) => sum + s.memMb);
+        claudeMb;
     return used >= totalMb ? 0 : totalMb - used;
   }
 

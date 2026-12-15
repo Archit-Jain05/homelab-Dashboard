@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { ChevronRight, LoaderCircle, type LucideIcon } from "lucide-react";
 import { useId, type CSSProperties, type ReactNode } from "react";
-import type { Snapshot } from "@/lib/homelab";
-import { problems, sentence } from "@/lib/format";
 import { useHomelab } from "./Data";
 
 /** A value that rolls in when it changes, so a fresh reading is noticeable without shouting. */
@@ -132,12 +130,6 @@ export function Spark({ values, color = "var(--color-accent)", area = false, dra
       </span>
     </div>
   );
-}
-
-/** One sentence for the page heading, what is wrong, and the state's tone. */
-export function headline(d: Snapshot, error: string) {
-  const list = problems(d);
-  return { text: error ? "Showing the last reading" : sentence(list), list, tone: (error || list.length ? "warn" : "ok") as Tone };
 }
 
 export const appTone = (state: string): Tone => (state === "running" ? "ok" : state === "unhealthy" ? "warn" : "bad");

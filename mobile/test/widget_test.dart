@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homelab/bento.dart';
 import 'package:homelab/homelab.dart';
 import 'package:homelab/lock.dart';
 import 'package:homelab/main.dart';
@@ -227,10 +228,8 @@ void main() {
     final actions = <Object?>[];
     await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(full(), actions), onSignOut: () {}, every: const Duration(hours: 1))));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Port 2283 on the Pi'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('n8n.example.test'));
-    await tester.tap(find.text('Port 2283 on the Pi'));
+    await tester.tap(find.text('Running · 300 MB'));
+    await tester.tap(find.text('Running · 760 MB'));
     expect(opened.map((u) => '$u'), ['https://n8n.example.test', 'http://pi:2283/']);
     await tester.tap(find.text('Stopped').first); // money: nothing to open, so its actions come up
     await tester.pumpAndSettle();
@@ -253,7 +252,45 @@ void main() {
       expect(find.text('Overview'), findsOneWidget, reason: '$size');
       expect(find.byTooltip('Notifications, 1 unread'), findsOneWidget, reason: '$size');
       expect(find.byTooltip('Account and server'), findsOneWidget, reason: '$size');
+      expect(tester.getBottomLeft(find.text('Alerts')).dy, lessThan(size.height), reason: 'every tab fits at $size');
     }
+  });
+
+  testWidgets('every container and every open Claude session on the Pi is listed', (tester) async {
+    tester.view.physicalSize = const Size(412, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final snap = full()
+      ..['apps'] = [
+        {...app('immich', 'unhealthy', 450), 'containers': [{'name': 'immich-redis', 'state': 'running', 'memMb': 12}, {'name': 'immich-server', 'state': 'unhealthy', 'memMb': 438}]},
+        {...app('brave_montalcini', 'stopped', 0), 'containers': [{'name': 'brave_montalcini', 'state': 'stopped', 'memMb': 0}]},
+      ]
+      ..['sessions'] = [{'name': 'Kira', 'running': true, 'starting': false, 'memMb': 150}, {'name': 'Shop', 'running': false, 'starting': false, 'memMb': 0}]
+      ..['liveSessions'] = [
+        {'id': '1', 'name': 'Homelab scripts', 'where': '~', 'project': null, 'busy': true, 'startedAt': 1795944258, 'memMb': 200, 'managed': false},
+        {'id': '2', 'name': 'Fix the card', 'where': 'Kira', 'project': 'Kira', 'busy': false, 'startedAt': 1795944258, 'memMb': 90, 'managed': true},
+      ];
+    final d = Snapshot.fromJson(snap);
+    expect((d.claudeCount, d.claudeMb), (2, 350)); // Kira's server already counts the memory of the session inside it
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(snap), onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    expect(find.text('Homelab scripts'), findsOneWidget);
+    expect(find.text('Shop'), findsNothing); // off: only on the Sessions tab
+    await tester.tap(find.text('Apps').last);
+    await tester.pumpAndSettle();
+    expect(find.text('immich-redis'), findsOneWidget);
+    expect(find.text('immich-server'), findsOneWidget);
+    expect(find.text('brave_montalcini'), findsOneWidget); // a container of its own is one app, not listed twice
+    await tester.tap(find.text('Sessions').last);
+    await tester.pumpAndSettle();
+    for (final t in ['Open now', 'Homelab scripts', 'Fix the card', 'Projects', 'Kira', 'Shop']) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+  });
+
+  test('app tiles fill their rows', () {
+    expect([for (final n in [1, 5, 6, 7, 13]) perRow(n, 6)], [1, 5, 6, 4, 5]);
+    expect(perRow(7, 2), 2);
   });
 
   test('notices: problems now first, then alerts; read marks go when the problem does', () {

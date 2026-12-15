@@ -58,6 +58,31 @@ class Links(unittest.TestCase):
         self.assertEqual(helper.public_links(""), {})
 
 
+class Everything(unittest.TestCase):
+    def test_every_container_is_listed_with_its_own_state(self):
+        apps = helper.group_apps([c("immich-server", "big-bear-immich", health="unhealthy"), c("immich-redis", "big-bear-immich"), c("brave_montalcini", None, status="exited")], mem=lambda _: 10, links={})
+        self.assertEqual([p["name"] + ":" + p["state"] for p in apps[0]["containers"]], ["immich-redis:running", "immich-server:unhealthy"])
+        self.assertEqual((apps[0]["state"], apps[0]["memMb"]), ("unhealthy", 20))
+        self.assertEqual((apps[1]["id"], apps[1]["state"], apps[1]["containers"]), ("brave_montalcini", "stopped", [{"name": "brave_montalcini", "state": "stopped", "memMb": 0}]))
+
+    def test_live_sessions_only_while_their_process_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            def proc(pid, start, cgroup="/user.slice"):
+                os.makedirs(f"{d}/proc/{pid}")
+                for name, text in (("stat", f"{pid} (claude (x)) S " + " ".join(["0"] * 18) + f" {start} 0"), ("status", "Name: x\nVmRSS:\t  204800 kB\n"), ("cgroup", cgroup)):
+                    with open(f"{d}/proc/{pid}/{name}", "w") as f: f.write(text)
+            def session(pid, **kw):
+                with open(f"{d}/{pid}.json", "w") as f: json.dump({"pid": pid, "procStart": "77", "startedAt": 1000 * pid, "cwd": "/home/archit", **kw}, f)
+            proc(1, 77); session(1, name="Homelab scripts", status="busy")
+            proc(2, 77, "0::/user.slice/claude-rc@Kira.service"); session(2, cwd=helper.REPOS + "/Kira/.claude/worktrees/x")
+            proc(3, 99); session(3)      # the process number was reused
+            session(4)                   # the process is gone
+            with open(f"{d}/5.json", "w") as f: f.write("{half")
+            live = helper.live_sessions(d, f"{d}/proc")
+        self.assertEqual([(s["id"], s["name"], s["where"], s["busy"], s["managed"], s["memMb"]) for s in live],
+                         [("2", "Kira", "Kira", False, True, 200), ("1", "Homelab scripts", "~", True, False, 200)])
+
+
 class HostAndNetwork(unittest.TestCase):
     DEV = """Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
@@ -122,6 +147,16 @@ class Actions(unittest.TestCase):
         self.refuse("app.restart", None)
         self.refuse("app.restart", ["n8n"])
         self.refuse("session.start", "../../etc")
+
+    def test_a_container_started_on_its_own_works_too(self):
+        with mock.patch.object(helper, "containers", lambda: [c("brave_montalcini", None, status="exited"), c("n", "n8n")]):
+            helper.handle("app.start", "brave_montalcini", self.runner)
+            helper.handle("app.stop", "n8n", self.runner)
+            self.refuse_more = [a for a in ("n", "None", "-v")]
+            for bad in self.refuse_more:
+                with self.assertRaises(ValueError):
+                    helper.handle("app.start", bad, self.runner)
+        self.assertEqual(self.calls, [["docker", "start", "brave_montalcini"], ["docker", "compose", "-p", "n8n", "stop"]])
 
     def test_reboot_is_queued(self):
         helper.handle("pi.reboot", None, self.runner)
