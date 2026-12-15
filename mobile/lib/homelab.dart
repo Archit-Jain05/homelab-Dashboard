@@ -308,6 +308,24 @@ class Api {
       _call('/api/account/password', body: {'current': current, if (code.isNotEmpty) 'code': code, 'next': next});
   /// A read-only key for the home-screen widget: it can read the summary and nothing else.
   Future<String> widgetKey() async => (await _call('/api/widget/key', body: const {}))['key'] as String;
+  /// The terminal (web/app/api/shell): raw bytes both ways. [unlock] is the token the terminal's own password gave,
+  /// kept in memory only. Never throws for an HTTP error: the caller reads the status.
+  Future<http.Response> shell(String method, String path, {List<int>? body, String unlock = '', Duration? timeout}) async {
+    final req = http.Request(method, server.replace(path: '/api/shell/$path'))
+      ..headers.addAll({
+        if (token != null) 'authorization': 'Bearer $token',
+        if (unlock.isNotEmpty) 'x-homelab-unlock': unlock,
+        if (access?.isSet ?? false) ...{'CF-Access-Client-Id': access!.id, 'CF-Access-Client-Secret': access!.secret},
+      });
+    if (body != null) req.bodyBytes = body;
+    try {
+      final wait = timeout ?? readTimeout;
+      return await http.Response.fromStream(await client.send(req).timeout(wait)).timeout(wait);
+    } catch (_) {
+      throw ServerDown(); // refused, unreachable or too slow
+    }
+  }
+
   Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));
   Future<Map<String, dynamic>> action(String action, [String? target]) =>
       _call('/api/action', body: {'action': action, 'target': ?target}, timeout: const Duration(minutes: 6));

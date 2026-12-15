@@ -6,7 +6,7 @@ It speaks HTTP on a unix socket that only the dashboard's web app can open. Ever
 an unlock token, which this process issues only after checking the password itself: the web app alone cannot open it.
 Standard library only.
 """
-import base64, fcntl, hashlib, hmac, http.server, json, os, secrets, select, shutil, signal, socketserver, struct, subprocess, termios, threading, time
+import base64, fcntl, hashlib, hmac, http.server, json, os, re, secrets, select, shutil, signal, socketserver, struct, subprocess, termios, threading, time
 from urllib.parse import parse_qs, urlsplit
 
 SOCKET = os.environ.get("USER_SOCKET", "/run/homelab-dash-user/user.sock")
@@ -16,10 +16,28 @@ HOME = os.environ.get("HOME", "/home/archit")
 ROOTS = {"home": HOME, "data": os.environ.get("DATA_ROOT", "/DATA")}
 TRASH = os.path.join(HOME, ".trash")
 IDLE = 30 * 60  # seconds without a keystroke or file action before it locks again
-MAX_TERMINALS = 3
+MAX_TERMINALS = 6  # pages and phones attached at once; each shows one tab
 POLL = 20  # seconds an output request waits for something to say
 UNSEEN = 45  # a shell nobody has asked about for this long has lost its page
 KEEP_FREE = 2 * 1024**3  # an upload may not fill the system disk
+
+# Each terminal tab is a tmux session on its own tmux server (apart from any tmux you run yourself). Closing a page or
+# the app, switching pages, or locking only detaches from it: the shell and whatever runs in it go on. A tab ends when
+# its shell exits or it is closed with its x. The server runs in your user's systemd manager when there is one, so
+# restarting this service (a dashboard update) doesn't end the tabs either.
+TMUX = os.environ.get("TMUX_SERVER", "homelab-dash")
+TAB = re.compile(r"^[1-9][0-9]{0,2}$")  # tab names: 1, 2, 3...
+TMUX_CONF = """set -g mouse on
+set -g history-limit 50000
+set -g status off
+set -g escape-time 10
+set -g focus-events on
+set -g default-terminal tmux-256color
+set -as terminal-features ',xterm-256color:RGB'
+set -g window-size latest
+set -g aggressive-resize on
+set -g allow-rename off
+"""
 
 tokens = {}  # unlock token -> [last use, password hash it was issued for]
 fails = []
@@ -154,15 +172,82 @@ def save(root, rel, name, source, length):
             os.unlink(part)
 
 
+def shell_env():
+    uid = os.getuid()
+    return {"HOME": HOME, "USER": os.environ.get("USER", "archit"), "SHELL": "/bin/bash", "TERM": "xterm-256color", "LANG": "C.UTF-8",
+            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "XDG_RUNTIME_DIR": f"/run/user/{uid}",
+            "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus"}
+
+
+def tmux(*args):
+    conf = os.path.join(os.path.dirname(SOCKET) or ".", "tmux.conf")
+    if not os.path.exists(conf):
+        with open(conf, "w") as f:
+            f.write(TMUX_CONF)
+    return ["tmux", "-L", TMUX, "-f", conf, *args]
+
+
+def tabs():
+    """The open tabs, oldest first: name, what runs in it now, where, and whether a page or phone shows it."""
+    if not shutil.which("tmux"):
+        return []
+    out = subprocess.run(tmux("list-sessions", "-F", "#{session_name}\t#{pane_current_command}\t#{pane_current_path}\t#{session_attached}\t#{session_created}"),
+                         env=shell_env(), capture_output=True, text=True, timeout=10).stdout
+    found = []
+    for line in out.splitlines():
+        name, command, path, attached, created = (line.split("\t") + [""] * 5)[:5]
+        if TAB.match(name):
+            where = "~" + path[len(HOME):] if path == HOME or path.startswith(HOME + "/") else path
+            found.append({"name": name, "command": command, "where": where, "attached": attached.isdigit() and int(attached) > 0,
+                          "created": int(created) if created.isdigit() else 0})
+    return sorted(found, key=lambda t: int(t["name"]))
+
+
+def new_tab_name(names):
+    n = 1
+    while str(n) in names:
+        n += 1
+    if n > 20:
+        raise Refused("20 tabs are open; close one first", 429)
+    return str(n)
+
+
+def make_tab(name, cols, rows):
+    """Starts a tab's shell, detached, in your user's own systemd manager when there is one."""
+    create = tmux("new-session", "-d", "-s", name, "-c", HOME, "-x", str(cols), "-y", str(rows))
+    env = shell_env()
+    scoped = ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=homelab-tab-{name}-{secrets.token_hex(3)}", "--", *create]
+    if not shutil.which("systemd-run") or subprocess.run(scoped, env=env, capture_output=True, timeout=20).returncode != 0:
+        subprocess.run(create, env=env, capture_output=True, timeout=20, check=True)
+
+
+def close_tab(name):
+    if not TAB.match(name or ""):
+        raise Refused("unknown tab", 404)
+    subprocess.run(tmux("kill-session", "-t", f"={name}"), env=shell_env(), capture_output=True, timeout=10)
+    print(f"terminal tab {name} closed", flush=True)
+
+
 class Terminal:
-    def __init__(self, token, cols, rows):
+    """One page or phone looking at one tab: a tmux client in a terminal of its own. Closing it only detaches."""
+
+    def __init__(self, token, cols, rows, tab=None):
         self.token = token
         self.master, slave = os.openpty()
         self.resize(cols, rows)
-        env = {"HOME": HOME, "USER": os.environ.get("USER", "archit"), "SHELL": "/bin/bash", "TERM": "xterm-256color", "LANG": "C.UTF-8",
-               "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
-        # setsid -c makes the new terminal the shell's controlling terminal (job control, Ctrl+C)
-        self.process = subprocess.Popen(["setsid", "-c", "/bin/bash", "-il"], stdin=slave, stdout=slave, stderr=slave, cwd=HOME, env=env)
+        env = shell_env()
+        if shutil.which("tmux"):
+            names = [t["name"] for t in tabs()]
+            if tab is None or tab not in names:
+                tab = tab if tab and TAB.match(tab) else new_tab_name(names)
+                make_tab(tab, cols, rows)
+            self.tab = tab
+            command = tmux("attach-session", "-t", f"={tab}")
+        else:  # no tmux: a plain shell that ends with the page, as before
+            self.tab = None
+            command = ["/bin/bash", "-il"]
+        # setsid -c makes the new terminal the shell's (or client's) controlling terminal (job control, Ctrl+C)
+        self.process = subprocess.Popen(["setsid", "-c", *command], stdin=slave, stdout=slave, stderr=slave, cwd=HOME, env=env)
         os.close(slave)
         self.seen = time.time()
         self.reading = threading.Lock()
@@ -174,7 +259,7 @@ class Terminal:
     def close(self):
         if self.process.poll() is None:
             try:
-                os.killpg(self.process.pid, signal.SIGHUP)  # what closing an SSH window does
+                os.killpg(self.process.pid, signal.SIGHUP)  # what closing an SSH window does; a tmux client just detaches
                 self.process.wait(2)
             except subprocess.TimeoutExpired:
                 os.killpg(self.process.pid, signal.SIGKILL)
@@ -290,16 +375,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 trash(root, path)
             print(f"files: {parts[0]}", flush=True)
             return self.reply({})
+        if method == "GET" and parts == ["term"]:
+            return self.reply({"tabs": tabs()})
         if method == "POST" and parts == ["term"]:
             data = json.loads(self.body())
+            tab = data.get("tab")
+            if tab is not None and not TAB.match(str(tab)):
+                raise Refused("unknown tab", 404)
             with guard:
                 if len(terminals) >= MAX_TERMINALS:
                     raise Refused("too many open terminals; close one first", 429)
                 ident = secrets.token_urlsafe(12)
-                terminals[ident] = Terminal(token, data.get("cols", 80), data.get("rows", 24))
+                term = terminals[ident] = Terminal(token, data.get("cols", 80), data.get("rows", 24), None if tab is None else str(tab))
             print("terminal opened", flush=True)
-            return self.reply({"id": ident})
-        if len(parts) in (2, 3) and parts[0] == "term":
+            return self.reply({"id": ident, "tab": term.tab})
+        if method == "POST" and parts == ["term", "tab"]:
+            with guard:  # two quick presses make two tabs, never one name twice
+                name = new_tab_name([t["name"] for t in tabs()])
+                make_tab(name, 120, 40)
+            print(f"terminal tab {name} opened", flush=True)
+            return self.reply({"tab": name})
+        if method == "DELETE" and len(parts) == 3 and parts[:2] == ["term", "tab"]:
+            close_tab(parts[2])
+            return self.reply({})
+        if len(parts) in (2, 3) and parts[0] == "term" and parts[1] != "tab":
             term = terminals.get(parts[1])
             if not term or term.token != token:
                 raise Refused("that terminal is closed", 404)

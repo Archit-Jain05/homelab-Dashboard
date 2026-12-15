@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homelab/bento.dart';
 import 'package:homelab/homelab.dart';
 import 'package:homelab/lock.dart';
+import 'package:homelab/terminal.dart';
 import 'package:homelab/main.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -387,5 +388,56 @@ void main() {
       await setLock(false);
       expect(lockOn.value, isTrue);
     });
+  });
+
+  test('the terminal: the password, a new tab, its output, keys, and the tab outliving the view', () async {
+    final seen = <String>[];
+    final typed = <String>[];
+    var tabs = <Map<String, Object>>[];
+    var outputs = 0;
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      final path = r.url.path.replaceFirst('/api/shell/', '');
+      seen.add('${r.method} $path ${r.headers['x-homelab-unlock'] == 'u' * 40 ? 'unlocked' : '-'}');
+      http.Response json(Object o, [int status = 200]) => http.Response(jsonEncode(o), status);
+      switch ('${r.method} $path') {
+        case 'POST unlock':
+          return jsonDecode(r.body)['password'] == 'pw' ? json({'token': 'u' * 40}) : json({'error': 'Wrong password'}, 403);
+        case 'GET term':
+          return json({'tabs': tabs});
+        case 'POST term/tab':
+          tabs = [{'name': '1', 'command': 'bash', 'where': '~', 'attached': false}];
+          return json({'tab': '1'});
+        case 'POST term':
+          return json({'id': 'v1', 'tab': jsonDecode(r.body)['tab']});
+        case 'GET term/v1/output':
+          if (++outputs > 1) await Future<void>.delayed(const Duration(milliseconds: 400)); // the shell exits a little later
+          return outputs == 1 ? http.Response.bytes(utf8.encode('hello from the Pi \u2713\r\n'), 200) : json({'error': 'The shell has ended'}, 410);
+        case 'POST term/v1/input':
+          typed.add(utf8.decode(r.bodyBytes));
+          return json({});
+      }
+      return json({});
+    }));
+    final s = ShellSession(api);
+    expect(s.locked, isTrue);
+    await s.open('nope');
+    expect((s.locked, s.problem), (true, 'Wrong password'));
+    await s.open('pw');
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(s.locked, isFalse);
+    expect(s.shown, '1');
+    expect(s.tabs.single.label, '1 · ~');
+    expect(s.terminal.buffer.lines[0].toString(), contains('hello from the Pi \u2713'));
+    s.send('ls\r');
+    s.scroll(up: true);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(typed.join(), startsWith('ls\r\x1b[<64;'));
+    expect(s.ended, isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(s.ended, isTrue); // the second read said the shell ended
+    expect(seen.where((l) => l.startsWith('POST term ') || l.startsWith('GET term/v1')).every((l) => l.endsWith('unlocked')), isTrue);
+    s.pause(); // leaving the screen only stops watching: no tab is closed
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(seen.where((l) => l.startsWith('DELETE term/tab')), isEmpty);
   });
 }

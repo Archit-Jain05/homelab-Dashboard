@@ -1,5 +1,5 @@
 """Linux only:  cd pi && python3 -m unittest test_userd"""
-import base64, hashlib, http.client, io, json, os, socket, tempfile, threading, time, unittest
+import subprocess, base64, hashlib, http.client, io, json, os, socket, tempfile, threading, time, unittest
 
 import userd
 
@@ -106,12 +106,15 @@ class OverTheSocket(Base):
     def setUp(self):
         super().setUp()
         self.sock = os.path.join(self.tmp.name, "u.sock")
+        userd.SOCKET = self.sock  # the tmux settings file goes beside it
+        userd.TMUX = f"test-{os.getpid()}-{time.time_ns()}"  # its own tmux server: never a real tab
         self.server = userd.Server(self.sock, userd.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def tearDown(self):
         for ident in list(userd.terminals):
             userd.drop(ident)
+        subprocess.run(userd.tmux("kill-server"), env=userd.shell_env(), capture_output=True)
         self.server.shutdown()
         self.server.server_close()
         super().tearDown()
@@ -132,26 +135,57 @@ class OverTheSocket(Base):
         for method, path in (("GET", "/files"), ("GET", "/file?path=a"), ("PUT", "/file?name=a"), ("POST", "/term"), ("POST", "/trash")):
             self.assertEqual(self.call(method, path)[0], 423, path)
 
-    def test_a_shell_runs_commands_and_ends_when_closed(self):
-        token = json.loads(self.call("POST", "/unlock", json.dumps({"password": "test-only-password"}))[1])["token"]
+    def read_until(self, ident, token, text, seconds=10):
+        seen, until = b"", time.time() + seconds
+        while text not in seen and time.time() < until:
+            status, body = self.call("GET", f"/term/{ident}/output", token=token)
+            if status != 200:
+                break
+            seen += body
+        return seen
+
+    def unlock(self):
+        return json.loads(self.call("POST", "/unlock", json.dumps({"password": "test-only-password"}))[1])["token"]
+
+    def test_a_shell_runs_commands_and_ends_when_it_exits(self):
+        token = self.unlock()
         status, body = self.call("POST", "/term", json.dumps({"cols": 90, "rows": 20}), token)
         self.assertEqual(status, 200, body)
-        ident = json.loads(body)["id"]
+        ident, tab = json.loads(body)["id"], json.loads(body)["tab"]
+        self.assertEqual(tab, "1")
         self.assertEqual(self.call("POST", f"/term/{ident}/input", b"echo size=$(stty size) sum=$((40+2))\n", token)[0], 200)
-        seen, until = b"", time.time() + 10
-        while b"sum=42" not in seen and time.time() < until:
-            seen += self.call("GET", f"/term/{ident}/output", token=token)[1]
-        self.assertIn(b"size=20 90 sum=42", seen)
+        self.assertIn(b"size=20 90 sum=42", self.read_until(ident, token, b"sum=42"))
         self.call("POST", f"/term/{ident}/input", b"exit" + bytes([10]), token)
         until = time.time() + 10
         while self.call("GET", f"/term/{ident}/output", token=token)[0] == 200 and time.time() < until:
             pass
         self.assertNotIn(ident, userd.terminals)
-        ident = json.loads(self.call("POST", "/term", "{}", token)[1])["id"]
-        process = userd.terminals[ident].process
-        self.assertEqual(self.call("POST", "/lock", token=token)[0], 200)
-        self.assertNotIn(ident, userd.terminals)
+        self.assertEqual(json.loads(self.call("GET", "/term", token=token)[1])["tabs"], [])
+
+    def test_tabs_outlive_the_page_and_the_lock_and_end_only_when_closed(self):
+        token = self.unlock()
+        first = json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 24}), token)[1])
+        self.call("POST", f"/term/{first['id']}/input", b"MARK=still-here\n", token)
+        self.read_until(first["id"], token, b"$", 3)
+        second = json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 24}), token)[1])
+        self.assertEqual((first["tab"], second["tab"]), ("1", "2"))
+        process = userd.terminals[first["id"]].process
+        self.assertEqual(self.call("POST", "/lock", token=token)[0], 200)  # locking (or closing the page) detaches...
+        self.assertNotIn(first["id"], userd.terminals)
         self.assertIsNotNone(process.wait(5))
+        token = self.unlock()
+        self.assertEqual([t["name"] for t in json.loads(self.call("GET", "/term", token=token)[1])["tabs"]], ["1", "2"])  # ...the tabs go on
+        again = json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 24, "tab": "1"}), token)[1])
+        self.assertEqual(again["tab"], "1")
+        self.call("POST", f"/term/{again['id']}/input", b"echo got-$MARK\n", token)
+        self.assertIn(b"got-still-here", self.read_until(again["id"], token, b"got-still-here"))
+        made = json.loads(self.call("POST", "/term/tab", "{}", token)[1])["tab"]  # a new tab, joined afterwards
+        self.assertEqual(made, "3")
+        self.assertEqual(self.call("DELETE", "/term/tab/3", token=token)[0], 200)
+        self.assertEqual(self.call("DELETE", "/term/tab/2", token=token)[0], 200)
+        self.assertEqual([t["name"] for t in json.loads(self.call("GET", "/term", token=token)[1])["tabs"]], ["1"])
+        for bad in ("0", "x", "1;rm", "../1"):
+            self.assertIn(self.call("POST", "/term", json.dumps({"tab": bad}), token)[0], (404,), bad)
 
 
 if __name__ == "__main__":

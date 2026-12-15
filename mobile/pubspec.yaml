@@ -39,6 +39,7 @@ dependencies:
   url_launcher: ^6.3.3
   lucide_icons_flutter: ^4.0.5
   local_auth: ^3.0.3
+  xterm: ^4.0.0
 
 dev_dependencies:
   flutter_test:

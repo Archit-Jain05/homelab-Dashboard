@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'bento.dart';
 import 'homelab.dart';
 import 'lock.dart';
+import 'terminal.dart';
 import 'theme.dart';
 
 void main() => runApp(const HomelabApp());
@@ -326,7 +327,7 @@ class _SignInState extends State<SignIn> {
   }
 }
 
-const _tabs = [('Overview', LucideIcons.layoutGrid), ('Apps', LucideIcons.box), ('Sessions', LucideIcons.bot), ('Alerts', LucideIcons.bell)];
+const _tabs = [('Overview', LucideIcons.layoutGrid), ('Apps', LucideIcons.box), ('Sessions', LucideIcons.bot), ('Alerts', LucideIcons.bell), ('Terminal', LucideIcons.squareTerminal)];
 
 Map<String, Color> _colours(List<App> apps) {
   final ids = [for (final a in apps) a.id]..sort();
@@ -362,6 +363,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   bool _widgetSet = false;
   final live = <double>[]; // free memory at every reading, for a graph that moves between the Pi's minute readings
   final scaffold = GlobalKey<ScaffoldState>();
+  late final shell = ShellSession(widget.api); // the terminal's tabs, kept while signed in
   bool accountOpen = false; // which panel the end drawer holds: the account, or the notifications
   List<String> read = []; // notification read marks (the same ids as web/lib/notices.ts), kept on this phone
 
@@ -384,6 +386,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   @override
   void dispose() {
     timer?.cancel();
+    shell.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -392,6 +395,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     visible = state == AppLifecycleState.resumed;
     if (visible) _refresh();
+    // the terminal's tabs keep running on the Pi; the phone only stops watching while it's away
+    if (tab == 4) visible ? shell.resume() : shell.pause();
   }
 
   bool _loading = false;
@@ -570,25 +575,36 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       );
     }
 
-    final pages = [_overview, _apps, _sessions, _alerts];
+    final pages = [_overview, _apps, _sessions, _alerts, (Snapshot _) => const <Widget>[]];
     final still = MediaQuery.disableAnimationsOf(context);
-    final badges = [0, d.apps.where((a) => a.state != 'running').length, 0, d.alerts.where((a) => a.attention).length];
+    final badges = [0, d.apps.where((a) => a.state != 'running').length, 0, d.alerts.where((a) => a.attention).length, 0];
     final rail = hasRail(context);
-    final content = NotificationListener<UserScrollNotification>(
-      onNotification: _scrolled,
-      child: _Switch(
-        child: _pullable(key: ValueKey(tab), [
-          _top(d),
-          _Reveal(show: down, child: down ? _downBanner() : const SizedBox.shrink()),
-          // a stale reading is dimmed, so it never passes for a live one
-          AnimatedOpacity(
-            opacity: down ? 0.5 : 1,
-            duration: still ? Duration.zero : const Duration(milliseconds: 300),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[tab](d)),
-          ),
-        ]),
-      ),
-    );
+    final side = isWide(context) ? 24.0 : 16.0;
+    // the terminal fills the screen instead of scrolling with a page; room is kept under it for the floating tab bar
+    final content = tab == 4
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 0), child: _top(d)),
+              Expanded(child: TerminalPane(session: shell)),
+              if (!rail && MediaQuery.viewInsetsOf(context).bottom == 0) SizedBox(height: 84 + MediaQuery.paddingOf(context).bottom),
+            ],
+          )
+        : NotificationListener<UserScrollNotification>(
+            onNotification: _scrolled,
+            child: _Switch(
+              child: _pullable(key: ValueKey(tab), [
+                _top(d),
+                _Reveal(show: down, child: down ? _downBanner() : const SizedBox.shrink()),
+                // a stale reading is dimmed, so it never passes for a live one
+                AnimatedOpacity(
+                  opacity: down ? 0.5 : 1,
+                  duration: still ? Duration.zero : const Duration(milliseconds: 300),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: pages[tab](d)),
+                ),
+              ]),
+            ),
+          );
 
     // On its side the navigation moves to a rail, and the pages become dashboards that use the width.
     final drawer = Drawer(
@@ -699,7 +715,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             child: Semantics(
               header: true,
               child: Text(
-                const ['homelab', 'Apps', 'Sessions', 'Alerts'][tab],
+                const ['homelab', 'Apps', 'Sessions', 'Alerts', 'Terminal'][tab],
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: tab == 0 && !rail ? 17 : 22, fontWeight: FontWeight.w600, letterSpacing: -0.3),
