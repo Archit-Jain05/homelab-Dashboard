@@ -82,7 +82,7 @@ export function AccountDrawer({ a }: { a: AccountState }) {
           <div className="rows">
             <div className="row">
               <span className="flex-1">Session</span>
-              <span className="text-muted">Lasts 30 days, or until you sign out</span>
+              <span className="text-muted">Ends when you close the dashboard</span>
             </div>
             <div className="row">
               <span className="flex-1">Authenticator</span>

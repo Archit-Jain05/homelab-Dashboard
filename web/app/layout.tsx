@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import KeepLogin from "@/components/KeepLogin";
 import "./globals.css";
 
 // Self-hosted, Latin subsets of MoneyMind's faces (OFL, licences beside the files). No font requests leave the Pi.
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${rubik.variable} ${geistMono.variable}`}>
       <body>
+        <KeepLogin />
         {children}
       </body>
     </html>
