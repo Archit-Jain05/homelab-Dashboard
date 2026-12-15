@@ -5,7 +5,7 @@ set -eu
 host=${1:?usage: bash deploy.sh <ssh host of the Pi>}
 cd "$(dirname "$0")/../.."
 dest=/opt/stacks/proxy/apps
-py=$(command -v python3 || command -v py)
+py=$(command -v py || command -v python3)   # py first: on Windows python3 can be the Store stub
 "$py" pi/apps-site/build.py dist/apps
 for f in dist/apps/dl/*; do   # big files: only when missing or a different size
     n=$(basename "$f")
