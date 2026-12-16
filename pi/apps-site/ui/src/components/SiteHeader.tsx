@@ -16,7 +16,7 @@ export function SiteHeader({ route }: { route: Route }) {
     <header className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-3 sm:top-4">
       <nav
         aria-label="Primary"
-        className="pointer-events-auto flex w-full items-center gap-0.5 rounded-full border border-line bg-black/65 p-1.5 pl-2 shadow-[0_8px_30px_rgb(0_0_0/0.45)] backdrop-blur-md sm:w-[80vw]"
+        className="pointer-events-auto flex w-full items-center gap-0.5 rounded-full border border-line bg-black/85 p-1.5 pl-2 shadow-[0_8px_30px_rgb(0_0_0/0.45)] backdrop-blur-md sm:w-[80vw]"
       >
         <a href="#/" className="whitespace-nowrap rounded-full px-3 py-2 font-serif text-base text-white">
           Apps <span className="text-ink-3">by Archit.</span>

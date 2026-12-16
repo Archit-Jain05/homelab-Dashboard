@@ -62,7 +62,7 @@ export function Home({ apps, intro, play }: { apps: App[]; intro: boolean; play:
               Choose an app
             </h2>
             <p className="mt-3 max-w-xl text-ink-2">Open one to see what it does, what changed in the latest release, and to download it.</p>
-            <p className="mt-4"><a href="#/apps" className="text-sm underline hover:text-white">See all apps, with search and filters</a></p>
+            <p className="mt-4"><a href="#/apps" className="text-sm underline hover:text-ink">See all apps, with search and filters</a></p>
           </div>
           <div className="mx-auto max-w-[1400px]">
             <AppCarousel apps={apps} />

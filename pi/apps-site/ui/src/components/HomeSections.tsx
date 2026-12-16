@@ -15,7 +15,7 @@ function AppLinks({ apps, slugs }: { apps: App[]; slugs: string[] }) {
         const a = apps.find((x) => x.slug === s)
         return (
           a && (
-            <a key={s} href={`#/app/${s}`} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line px-3 text-sm text-ink-2 transition-colors hover:border-line-strong hover:text-white">
+            <a key={s} href={`#/app/${s}`} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-line px-3 text-sm text-ink-2 transition-colors hover:border-line-strong hover:text-ink">
               <img src={a.icon} alt="" width={20} height={20} loading="lazy" className="size-5 rounded-md object-cover" />
               {a.name}
             </a>
@@ -34,7 +34,7 @@ function WhatIMake({ apps }: { apps: App[] }) {
   const win = shot(apps, "livewall")
   const widgets = shot(apps, "pulse")
   return (
-    <section id="what" aria-labelledby="what-h" className="border-t border-line py-16 md:py-24">
+    <section id="what" aria-labelledby="what-h" className="bg-[#202023] py-16 md:py-24">
       <div className={WRAP}>
         <h2 id="what-h" className={H2}>
           Software for the devices I use every day
@@ -87,7 +87,7 @@ function WhatIMake({ apps }: { apps: App[] }) {
             <Server className="size-6 text-ink-3" aria-hidden="true" />
             <h3 className="mt-4 text-2xl font-semibold tracking-tight">A server of my own</h3>
             <p className="mt-2 text-ink-2">Homelab is the phone app for the Raspberry Pi 4 at home that runs my own apps and files. The page you're on is served from it too.</p>
-            <a href="#/about" className="mt-auto pt-6 text-sm underline hover:text-white">
+            <a href="#/about" className="mt-auto pt-6 text-sm underline hover:text-ink">
               How this site works
             </a>
           </article>
@@ -106,7 +106,7 @@ const PRINCIPLES = [
 
 function Principles() {
   return (
-    <section aria-labelledby="how-h" className="border-t border-line py-16 md:py-24">
+    <section aria-labelledby="how-h" className="tone-light py-16 md:py-24">
       <div className={WRAP}>
         <h2 id="how-h" className={H2}>
           How I make them
@@ -137,13 +137,13 @@ function Principles() {
 function Latest({ apps }: { apps: App[] }) {
   const recent = apps.map((a) => releasesOf(a)[0]).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
   return (
-    <section aria-labelledby="new-h" className="border-t border-line py-16 md:py-24">
+    <section aria-labelledby="new-h" className="bg-black py-16 md:py-24">
       <div className={WRAP}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 id="new-h" className={H2}>
             The latest of each
           </h2>
-          <a href="#/releases" className="text-sm underline hover:text-white">
+          <a href="#/releases" className="text-sm underline hover:text-ink">
             Every release
           </a>
         </div>
@@ -163,7 +163,7 @@ function Latest({ apps }: { apps: App[] }) {
                   </li>
                 ))}
               </ul>
-              <a href={releaseUrl(r)} className="mt-auto pt-5 text-sm underline hover:text-white">
+              <a href={releaseUrl(r)} className="mt-auto pt-5 text-sm underline hover:text-ink">
                 Read the release
               </a>
             </li>
@@ -184,7 +184,7 @@ const STACK: Record<string, string[]> = {
 /** What each app is made with, one row each. */
 function Stack({ apps }: { apps: App[] }) {
   return (
-    <section aria-labelledby="stack-h" className="border-t border-line py-16 md:py-24">
+    <section aria-labelledby="stack-h" className="bg-[#202023] py-16 md:py-24">
       <div className={WRAP}>
         <h2 id="stack-h" className={H2}>
           What they're made with
@@ -202,7 +202,7 @@ function Stack({ apps }: { apps: App[] }) {
                   <Chip key={t}>{t}</Chip>
                 ))}
               </p>
-              <a href={a.source} className="text-sm text-ink-3 underline hover:text-white">
+              <a href={a.source} className="text-sm text-ink-3 underline hover:text-ink">
                 Source
               </a>
             </li>
@@ -216,7 +216,7 @@ function Stack({ apps }: { apps: App[] }) {
 /** The last word before the install guide: where to go with a problem or an idea. */
 function Reach() {
   return (
-    <section aria-labelledby="reach-h" className="border-t border-line py-16 md:py-24">
+    <section aria-labelledby="reach-h" className="bg-black py-16 md:py-24">
       <div className={WRAP}>
         <div className="rounded-3xl border border-line bg-gradient-to-br from-burgundy/30 via-well to-well p-8 md:p-12">
           <h2 id="reach-h" className={H2 + " max-w-2xl"}>

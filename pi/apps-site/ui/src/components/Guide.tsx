@@ -19,7 +19,7 @@ const STEPS = [
 
 export function Guide() {
   return (
-    <section id="install" aria-labelledby="installing" className="border-t border-line py-16 md:py-24">
+    <section id="install" aria-labelledby="installing" className="tone-light py-16 md:py-24">
       <div className="mx-auto max-w-6xl px-5 md:px-10">
         <h2 id="installing" className="text-3xl font-semibold tracking-tight md:text-4xl">
           Installing
@@ -36,7 +36,7 @@ export function Guide() {
             </div>
           ))}
         </div>
-        <p className="mt-8"><a href="#/help" className="text-sm underline hover:text-white">The full install guide and questions</a></p>
+        <p className="mt-8"><a href="#/help" className="text-sm underline hover:text-ink">The full install guide and questions</a></p>
         <h2 className="mt-16 text-2xl font-semibold tracking-tight">Check a download</h2>
         <p className="mt-3 max-w-2xl text-ink-2">
           Every file lists its SHA-256 on its app's page. After downloading, compute the file's hash and compare:{" "}

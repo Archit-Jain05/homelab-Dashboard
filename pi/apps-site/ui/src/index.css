@@ -47,6 +47,16 @@ a { color: inherit; }
 ::selection { background: var(--color-burgundy); color: #fff; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
 
+/* a light band: the page's own tokens turned over, so everything inside reads on white without being restyled */
+.tone-light {
+  --color-ink: #111113; --color-ink-2: #3b3b40; --color-ink-3: #66666d;
+  --color-line: rgb(0 0 0 / 0.12); --color-line-strong: rgb(0 0 0 / 0.3);
+  --color-well: #ffffff; --color-bench: #e6e6e1; --color-raised: #d9d9d3;
+  background: #f2f2ef; color: var(--color-ink); color-scheme: light;
+}
+.tone-light :focus-visible { outline-color: #111113; }
+.tone-light ::selection { background: var(--color-burgundy); color: #fff; }
+
 /* the carousel and screenshot strips scroll sideways without a visible bar */
 .strip { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .strip::-webkit-scrollbar { display: none; }
