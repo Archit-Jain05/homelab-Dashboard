@@ -44,20 +44,26 @@ def entry(app, releases):
         return None
     r, older = rels[0], rels[1:]
     tag = r["tag_name"]
-    downloads = []
+    downloads, latest = [], 0
     for rule in app["assets"]:
-        for a in r["assets"]:
-            m = re.match(rule["match"], a["name"])
-            if not m:
+        # a release doesn't always re-attach every file (an Android-only fix has no new Windows installer): each file
+        # comes from the newest release that has it, under that release's version
+        for rel in rels:
+            found = next(((a, m) for a in rel["assets"] if (m := re.match(rule["match"], a["name"]))), None)
+            if not found:
                 continue
+            a, m = found
             digest = (a.get("digest") or "").removeprefix("sha256:")
             if not re.fullmatch(r"[0-9a-f]{64}", digest):
-                return None  # GitHub hasn't finished the file: try again at the next run
+                if rel is r:
+                    return None  # GitHub hasn't finished the file: try again at the next run
+                continue
+            latest += rel is r
             downloads.append({"label": rule["label"], "platform": rule["platform"], "requires": rule["requires"],
-                              "version": m.group(1) if m.groups() else tag.lstrip("v"), "file": a["name"],
+                              "version": m.group(1) if m.groups() else rel["tag_name"].lstrip("v"), "file": a["name"],
                               "url": a["browser_download_url"], "bytes": a["size"], "sha256": digest})
             break
-    if not downloads:
+    if not latest:  # nothing in the newest release yet: keep what the page had
         return None
     return {"version": tag.lstrip("v"), "released": r["published_at"][:10],
             "notes": notes(r["body"], [d["file"] for d in downloads]) or app.get("notes", []), "downloads": downloads,

@@ -97,6 +97,14 @@ class Sync(unittest.TestCase):
         self.assertEqual(got["downloads"][0]["sha256"], self.SHA)
         self.assertEqual(got["history"], [{"version": "1.9.0", "tag": "v1.9.0", "date": "2026-12-20"}])
 
+    def test_a_file_the_newest_release_lacks_comes_from_the_last_release_that_had_it(self):
+        import sync
+        app = {**self.APP, "assets": self.APP["assets"] + [{"label": "PC", "platform": "Windows", "requires": "PC", "match": r"^X-Desk-(\d[\d.]*)\.exe$"}]}
+        older = self.release("v1.9.0")
+        older["assets"].append({"name": "X-Desk-1.9.0.exe", "digest": "sha256:" + "b" * 64, "size": 7, "browser_download_url": "https://github.com/o/x/releases/download/v1.9.0/X-Desk-1.9.0.exe"})
+        got = sync.entry(app, [self.release("v2.0.0"), older])
+        self.assertEqual([(d["platform"], d["version"]) for d in got["downloads"]], [("Android", "2.0.0"), ("Windows", "1.9.0")])
+
     def test_a_file_without_a_digest_is_not_published_yet(self):
         import sync
         self.assertIsNone(sync.entry(self.APP, [self.release("v2.0.0", digest="")]))
