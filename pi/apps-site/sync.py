@@ -1,0 +1,90 @@
+"""Fills the apps page from GitHub Releases, then rebuilds it.   python sync.py <site folder>
+
+For each app in apps.json with a "repo", reads its latest published release (version, date, notes, older versions) and
+the SHA-256 and size GitHub reports for each file, and caches the result in releases.json beside this script. build.py
+merges the cache over apps.json. An app whose release can't be read keeps what it had; an app with no release (Homelab)
+stays as written in apps.json. Run by hook.py when GitHub sends a release event, and by cron as a fallback."""
+import json
+import os
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+import build
+
+HERE = Path(__file__).parent
+CACHE = HERE / "releases.json"
+
+
+def fetch(repo):
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=10",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "apps-site-sync"})
+    if token := os.environ.get("GITHUB_TOKEN"):  # optional: lifts the 60 requests an hour limit
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def notes(body, names):
+    """The release text as short lines: bullets unwrapped, the file list dropped (the page lists the files itself)."""
+    out = []
+    for line in (body or "").splitlines():
+        line = re.sub(r"^\s*(?:[-*+]|#{1,6})\s+", "", line.strip())
+        line = re.sub(r"[*_`]{1,3}", "", line)
+        if line and not any(line.startswith(n) for n in names):
+            out.append(line[:400])
+    return out[:12]
+
+
+def entry(app, releases):
+    """What a release changes in app, or None when it can't be used (no release, or a file with no digest)."""
+    rels = [r for r in releases if not r["draft"] and not r["prerelease"]]
+    if not rels:
+        return None
+    r, older = rels[0], rels[1:]
+    tag = r["tag_name"]
+    downloads = []
+    for rule in app["assets"]:
+        for a in r["assets"]:
+            m = re.match(rule["match"], a["name"])
+            if not m:
+                continue
+            digest = (a.get("digest") or "").removeprefix("sha256:")
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                return None  # GitHub hasn't finished the file: try again at the next run
+            downloads.append({"label": rule["label"], "platform": rule["platform"], "requires": rule["requires"],
+                              "version": m.group(1) if m.groups() else tag.lstrip("v"), "file": a["name"],
+                              "url": a["browser_download_url"], "bytes": a["size"], "sha256": digest})
+            break
+    if not downloads:
+        return None
+    return {"version": tag.lstrip("v"), "released": r["published_at"][:10],
+            "notes": notes(r["body"], [d["file"] for d in downloads]) or app.get("notes", []), "downloads": downloads,
+            "history": [{"version": o["tag_name"].lstrip("v"), "tag": o["tag_name"], "date": o["published_at"][:10]} for o in older[:8]]}
+
+
+def sync(get=fetch):
+    apps = json.loads((HERE / "apps.json").read_text("utf-8"))
+    cache = json.loads(CACHE.read_text("utf-8")) if CACHE.exists() else {}
+    for app in apps:
+        if "repo" not in app:
+            continue
+        try:
+            found = entry(app, get(app["repo"]))
+        except (OSError, ValueError, KeyError) as err:
+            print(f"{app['name']}: kept the last release ({err})")
+            continue
+        if found:
+            cache[app["name"]] = found
+            print(f"{app['name']}: {found['version']}")
+        else:
+            print(f"{app['name']}: no usable release yet, kept what it had")
+    tmp = CACHE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cache, indent=1), "utf-8", newline="\n")
+    tmp.replace(CACHE)
+
+
+if __name__ == "__main__":
+    sync()
+    build.main(sys.argv[1])

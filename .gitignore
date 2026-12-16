@@ -10,3 +10,4 @@ graphify-out/
 dist/
 __pycache__/
 *.pyc
+pi/apps-site/releases.json

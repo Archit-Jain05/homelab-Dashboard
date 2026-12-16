@@ -64,6 +64,21 @@
         "version": "1.0.0",
         "date": "2026-12-04"
       }
+    ],
+    "repo": "Archit-Jain05/Pocket-Desk",
+    "assets": [
+      {
+        "label": "Android app",
+        "platform": "Android",
+        "requires": "Android phone or tablet",
+        "match": "^PocketDe[cs]k-(\\d[\\d.]*)\\.apk$"
+      },
+      {
+        "label": "Desk for Windows",
+        "platform": "Windows",
+        "requires": "Windows 11, administrator",
+        "match": "^PocketDe[cs]k-Desk-Setup-(\\d[\\d.]*)\\.exe$"
+      }
     ]
   },
   {
@@ -113,6 +128,15 @@
         "version": "1.0.0",
         "date": "2026-12-07"
       }
+    ],
+    "repo": "Archit-Jain05/LiveWall-Engine",
+    "assets": [
+      {
+        "label": "Windows installer",
+        "platform": "Windows",
+        "requires": "64-bit Windows 10 (2004 or later) or 11, administrator",
+        "match": "^LiveWall-Setup-(\\d[\\d.]*)\\.exe$"
+      }
     ]
   },
   {
@@ -147,6 +171,15 @@
       {
         "version": "1.0.0",
         "date": "2026-10-25"
+      }
+    ],
+    "repo": "Archit-Jain05/MaxInfo_Widgets",
+    "assets": [
+      {
+        "label": "Rainmeter skin",
+        "platform": "Rainmeter",
+        "requires": "Rainmeter on Windows 10 or 11",
+        "match": "^Pulse_(\\d[\\d.]*)\\.rmskin$"
       }
     ]
   },

@@ -67,3 +67,34 @@ class Build(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Sync(unittest.TestCase):
+    """sync.py and hook.py: GitHub's releases become page data; only a correctly signed request is believed."""
+    APP = {"name": "X", "repo": "o/x", "notes": ["old"], "assets": [
+        {"label": "App", "platform": "Android", "requires": "Phone", "match": r"^X-(\d[\d.]*)\.apk$"}]}
+    SHA = "a" * 64
+
+    def release(self, tag, digest="sha256:" + "a" * 64, body="- New thing\n- X-2.0.0.apk: the app", **kw):
+        return {"tag_name": tag, "draft": False, "prerelease": False, "published_at": "2026-12-20T10:00:00Z", "body": body,
+                "assets": [{"name": f"X-{tag.lstrip('v')}.apk", "digest": digest, "size": 5,
+                            "browser_download_url": f"https://github.com/o/x/releases/download/{tag}/X-{tag.lstrip('v')}.apk"}], **kw}
+
+    def test_latest_release_becomes_version_notes_file_and_history(self):
+        import sync
+        got = sync.entry(self.APP, [self.release("v2.0.0"), self.release("v1.9.0"), self.release("v3.0.0-rc", prerelease=True)])
+        self.assertEqual((got["version"], got["released"], got["notes"]), ("2.0.0", "2026-12-20", ["New thing"]))
+        self.assertEqual(got["downloads"][0]["sha256"], self.SHA)
+        self.assertEqual(got["history"], [{"version": "1.9.0", "tag": "v1.9.0", "date": "2026-12-20"}])
+
+    def test_a_file_without_a_digest_is_not_published_yet(self):
+        import sync
+        self.assertIsNone(sync.entry(self.APP, [self.release("v2.0.0", digest="")]))
+        self.assertIsNone(sync.entry(self.APP, []))
+
+    def test_only_a_correctly_signed_request_passes(self):
+        import hashlib, hmac, hook
+        sig = "sha256=" + hmac.new(b"s" * 40, b"{}", hashlib.sha256).hexdigest()
+        self.assertTrue(hook.valid(b"s" * 40, b"{}", sig))
+        self.assertFalse(hook.valid(b"s" * 40, b"{ }", sig))
+        self.assertFalse(hook.valid(b"s" * 40, b"{}", None))

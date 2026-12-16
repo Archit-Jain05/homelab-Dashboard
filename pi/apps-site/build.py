@@ -3,8 +3,8 @@
 The site folder holds the downloads in dl/. This writes index.html and copies style.css, fonts/ and icons/ beside them.
 apps.json is the list (versions, dates, release notes, older versions); each file's size and SHA-256 are read from the file
 itself, so the page can't drift from what is served; a download with a "url" lives on GitHub Releases and keeps its size and
-SHA-256 in apps.json. To release a new version: put the new file in dl/, update its entry in
-apps.json (version, released, notes, file names), build, deploy.sh. Older versions link to the GitHub releases."""
+SHA-256 in apps.json. Apps with a "repo" are filled from their latest GitHub release by sync.py (releases.json); to release one, publish it on GitHub.
+To release a hosted app (no repo): put the new file in dl/, update its entry in apps.json (version, released, notes, file names), build, deploy.sh. Older versions link to the GitHub releases."""
 import datetime
 import hashlib
 import html
@@ -32,7 +32,10 @@ def slug(text):
 
 def load(site):
     apps = json.loads((HERE / "apps.json").read_text("utf-8"))
+    cache = HERE / "releases.json"  # written by sync.py from GitHub Releases
+    found = json.loads(cache.read_text("utf-8")) if cache.exists() else {}
     for app in apps:
+        app.update(found.get(app["name"], {}))
         for d in app["downloads"]:
             if "url" in d:  # on GitHub Releases: its size and SHA-256 are in apps.json (GitHub shows the same digest)
                 continue
@@ -61,7 +64,7 @@ def download(a, d):
 
 def card(a):
     versions = "".join(
-        f'<li><a href="{e(a["source"], quote=True)}/releases/tag/v{e(h["version"], quote=True)}">{e(h["version"])}</a> <span>{day(h["date"])}</span></li>' for h in a["history"]
+        f'<li><a href="{e(a["source"], quote=True)}/releases/tag/{e(h.get("tag") or "v" + h["version"], quote=True)}">{e(h["version"])}</a> <span>{day(h["date"])}</span></li>' for h in a["history"]
     )
     older = f'\n        <details class="more"><summary>Older versions</summary><ul class="versions">{versions}</ul></details>' if versions else ""
     return f"""    <article class="app" data-p="{' '.join(slug(p) for p in a['platforms'])}" aria-labelledby="{slug(a['name'])}">
