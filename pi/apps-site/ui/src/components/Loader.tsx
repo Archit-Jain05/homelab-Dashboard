@@ -1,17 +1,29 @@
+import type React from "react"
 import { useEffect, useState } from "react"
 
-// The word "Apps" written by a pen: each stroke draws in its turn (at) for its share (for) of the writing time.
+import { LOGO_MATRIX, LOGO_PIECES } from "@/lib/logoPaths"
+
+// "Apps" with the logo as its A, as on the portfolio: the logo's pieces fly in and assemble, a glow runs through it,
+// then a pen writes "pps" beside it. Each pen stroke draws in its turn (at) for its share (for) of the writing time.
 const PEN = [
-  { d: "M28 142 C46 104 62 52 78 24 C92 56 110 108 128 142", at: 0, for: 0.2 },
-  { d: "M48 102 C68 96 94 97 112 101", at: 0.2, for: 0.08 },
-  { d: "M156 74 L156 166", at: 0.3, for: 0.13 },
-  { d: "M156 92 C178 62 224 70 224 104 C224 134 182 142 156 116", at: 0.43, for: 0.15 },
-  { d: "M234 74 L234 166", at: 0.58, for: 0.12 },
-  { d: "M234 92 C256 62 302 70 302 104 C302 134 260 142 234 116", at: 0.7, for: 0.15 },
-  { d: "M366 90 C352 68 318 76 322 96 C326 114 364 110 364 130 C364 150 328 154 316 132", at: 0.85, for: 0.15 },
+  { d: "M156 74 L156 166", at: 0.5, for: 0.1 },
+  { d: "M156 92 C178 62 224 70 224 104 C224 134 182 142 156 116", at: 0.6, for: 0.12 },
+  { d: "M234 74 L234 166", at: 0.72, for: 0.09 },
+  { d: "M234 92 C256 62 302 70 302 104 C302 134 260 142 234 116", at: 0.81, for: 0.12 },
+  { d: "M366 90 C352 68 318 76 322 96 C326 114 364 110 364 130 C364 150 328 154 316 132", at: 0.9, for: 0.1 },
 ]
+// The logo (a 626 box) is scaled to the capital's height and centred where the old handwritten A stood.
+const LOGO_SCALE = 0.19
+const LOGO_AT = `translate(${75 - 313 * LOGO_SCALE} ${83 - 312.5 * LOGO_SCALE}) scale(${LOGO_SCALE})`
+// where each piece starts: scattered, a little above, turned; the same every time
+const scatter = (i: number) => ({
+  "--dx": `${(((i * 37) % 11) - 5) * 16}px`,
+  "--dy": `${(((i * 53) % 9) - 4) * 14 - 34}px`,
+  "--r": `${(((i * 29) % 13) - 6) * 7}deg`,
+  "--i": i,
+})
 const WRITE_MS = 2200
-const HOLD_MS = 500
+const HOLD_MS = 850
 const FADE_MS = 600
 
 /**
@@ -54,11 +66,20 @@ export function Loader({ onLift, onGone }: { onLift: () => void; onGone: () => v
           viewBox="0 0 400 190"
           aria-hidden="true"
         >
+          <g transform={LOGO_AT} className="logo-glow">
+            <g transform={LOGO_MATRIX}>
+              {LOGO_PIECES.map((d, i) => (
+                <g key={i} className="shard" style={scatter(i) as React.CSSProperties}>
+                  <path d={d} fill="currentColor" stroke="none" />
+                </g>
+              ))}
+            </g>
+          </g>
           {PEN.map((s, i) => (
-            <path key={i} d={s.d} pathLength={1} style={{ ["--at" as string]: s.at, ["--for" as string]: s.for }} />
+            <path key={i} className="nib" d={s.d} pathLength={1} style={{ ["--at" as string]: s.at, ["--for" as string]: s.for }} />
           ))}
         </svg>
-        <p className="font-serif text-lg italic text-ink-2" style={{ animation: "rise .8s ease 1.6s both" }}>
+        <p className="font-serif text-lg italic text-ink-2" style={{ animation: "rise .8s ease 1.9s both" }}>
           by Archit Jain
         </p>
       </div>
