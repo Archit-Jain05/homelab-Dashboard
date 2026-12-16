@@ -11,6 +11,7 @@ class MainActivity : FlutterFragmentActivity() {
     // The app hands the home-screen widget its server and read-only key ("configure"), and asks it to read again ("update").
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        Updater(engine.dartExecutor.binaryMessenger, this)   // "Check for updates" (update.dart)
         MethodChannel(engine.dartExecutor.binaryMessenger, "homelab/widget").setMethodCallHandler { call, result ->
             when (call.method) {
                 "configure" -> {

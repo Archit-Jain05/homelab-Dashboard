@@ -14,6 +14,7 @@ import 'homelab.dart';
 import 'lock.dart';
 import 'password_field.dart';
 import 'terminal.dart';
+import 'update_ui.dart';
 import 'theme.dart';
 
 void main() => runApp(const HomelabApp());
@@ -379,6 +380,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         })
         .catchError((_) {});
     _refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) checkAtStart(context); // quiet: says nothing unless there is a newer release to offer
+    });
     timer = Timer.periodic(widget.every, (_) {
       if (visible) _refresh(); // nothing is asked of the Pi while the app is in the background
     });
@@ -1008,6 +1012,26 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     ),
                     const SizedBox(width: 10),
                     _small('Reboot', LucideIcons.power, 'pi.reboot ', () => _act('pi.reboot', null, 'Reboot the Pi'), 'the Pi'),
+                  ],
+                ),
+              ),
+              label('This app'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Updates'),
+                          SizedBox(height: 2),
+                          Text('Looks on GitHub for a newer Homelab and installs it from here.', style: small),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(onPressed: () => checkForUpdates(context), icon: const Icon(LucideIcons.refreshCw, size: 15), label: const Text('Check for updates')),
                   ],
                 ),
               ),

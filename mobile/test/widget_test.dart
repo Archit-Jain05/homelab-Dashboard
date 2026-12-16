@@ -163,6 +163,8 @@ void main() {
     }
     await tester.scrollUntilVisible(find.text('Reboot the Pi'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
     expect(find.text('Reboot the Pi'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Check for updates'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
+    expect(find.text('Check for updates'), findsOneWidget); // the manual update check, always shown (it says why when it can't install)
   });
 
   testWidgets('starting a session sends the action', (tester) async {
