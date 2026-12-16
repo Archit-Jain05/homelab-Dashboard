@@ -12,13 +12,27 @@ export function SiteHeader({ route }: { route: Route }) {
   const home = route.name === "home"
   const [shown, setShown] = useState(!home)
 
+  // on the home page it slides in once the hero has shifted into the ring (the hero says so), or once the page is below the hero
   useEffect(() => {
     if (!home) return setShown(true)
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const on = () => setShown(still || window.scrollY > window.innerHeight * 0.55)
-    on()
-    window.addEventListener("scroll", on, { passive: true })
-    return () => window.removeEventListener("scroll", on)
+    let inside = false
+    let below = false
+    const apply = () => setShown(inside || below)
+    const onInside = (e: Event) => {
+      inside = (e as CustomEvent<boolean>).detail
+      apply()
+    }
+    const onScroll = () => {
+      below = window.scrollY > window.innerHeight * 1.05
+      apply()
+    }
+    onScroll()
+    window.addEventListener("hero-inside", onInside)
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      window.removeEventListener("hero-inside", onInside)
+      window.removeEventListener("scroll", onScroll)
+    }
   }, [home])
 
   return (

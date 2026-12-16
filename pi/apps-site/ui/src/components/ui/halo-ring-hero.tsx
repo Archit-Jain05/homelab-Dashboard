@@ -101,6 +101,7 @@ const T = {
   hold: 2.0,
 }
 
+const clampTo = (x: number, lim: number) => (x < -lim ? -lim : x > lim ? lim : x)
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
 const span = (t: number, ab: number[]) => clamp01((t - ab[0]) / (ab[1] - ab[0]))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -294,7 +295,12 @@ function loadImage(src: string) {
 }
 
 const R = 1
-const DEAD = 0.22 // share of the scroll before the shift begins
+// The shift is a trigger, not a scrub: scrolling past FORWARD of the run starts the dive, which then plays out by itself in
+// SHIFT_S seconds however fast the page was scrolled; scrolling back above BACK plays it in reverse. In between (and for
+// small nudges) nothing happens, so the two thresholds also keep it from flickering.
+const FORWARD = 0.38
+const BACK = 0.14
+const SHIFT_S = 2.3
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 export function HaloRingHero({
@@ -507,14 +513,20 @@ export function HaloRingHero({
 
     // ---- scroll drives the shift: 0 = the ring seen from above, 1 = inside it ----
     let target = 0
+    let want = 0
     let ps = 0
+    let psv = 0 // how fast the shift is moving, per second
+    let inside = false
     let pageMoved = 0 // when the page last scrolled
     const readScroll = () => {
       pageMoved = performance.now()
       const r = track.getBoundingClientRect()
       const runPx = r.height - H
-      // the first part of the scroll changes nothing (the ring stays as the oval), then the shift runs the rest of the way
-      target = reduced || runPx <= 1 ? 1 : clamp01((-r.top / runPx - DEAD) / (1 - DEAD))
+      const raw = runPx <= 1 ? 1 : clamp01(-r.top / runPx)
+      if (reduced) want = 1
+      else if (raw > FORWARD) want = 1
+      else if (raw < BACK) want = 0
+      target = want
       kick()
     }
     window.addEventListener("scroll", readScroll, { passive: true })
@@ -580,8 +592,22 @@ export function HaloRingHero({
       lastFrame = now
       const auto = clock()
       readScrollOnce()
-      ps += (target - ps) * (1 - Math.exp(-dt * 6))
-      if (Math.abs(target - ps) < 0.0004) ps = target
+      // the shift moves at a steady pace, easing in over the first moments, and stops when it gets there
+      const dir = Math.sign(target - ps)
+      if (dir === 0) psv = 0
+      else {
+        const top = 1 / SHIFT_S
+        psv += clampTo(dir * top - psv, top * dt * 2.5)
+        ps += psv * dt
+        if ((target - ps) * dir <= 0) {
+          ps = target
+          psv = 0
+        }
+      }
+      if ((ps > 0.55) !== inside) {
+        inside = ps > 0.55
+        window.dispatchEvent(new CustomEvent("hero-inside", { detail: inside })) // the page header slides in with it
+      }
       const held = auto >= T.hold
       // the ring keeps turning while it waits (slowly) and once inside (at its idle speed). That turning is kept apart
       // from the timeline: the timeline follows the scroll and nothing else, so scrolling back up rewinds all of it.
