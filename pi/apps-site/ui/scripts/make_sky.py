@@ -1,16 +1,44 @@
-"""Draws public/sky.webp: a night sky that warms to burgundy at the horizon (the site's one colour).   py scripts/make_sky.py"""
+"""Draws public/sky.webp: a night sky full of stars (the shooting stars are CSS, halo-ring-hero.css).   py scripts/make_sky.py"""
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
-W, H = 1920, 1080
-y = np.linspace(0, 1, H)[:, None]
-x = np.linspace(-1, 1, W)[None, :]
-top, mid, low = np.array([6, 4, 8]), np.array([34, 6, 24]), np.array([150, 18, 48])   # near black, plum, burgundy glow
-t = np.clip((y - 0.25) / 0.75, 0, 1) ** 1.6
-g = np.where(t[..., None] < 0.5, top + (mid - top) * (t[..., None] / 0.5), mid + (low - mid) * ((t[..., None] - 0.5) / 0.5))
-glow = np.exp(-((x * 1.1) ** 2) * 1.6 - ((y - 0.92) * 2.6) ** 2)[..., None] * np.array([80, 20, 30])
-img = g + glow
+W, H = 2400, 1500
 rng = np.random.default_rng(7)
-img += rng.normal(0, 1.4, (H, W, 1))          # a little grain so the gradient doesn't band
-Image.fromarray(np.clip(img, 0, 255).astype("uint8")).save("public/sky.webp", quality=82, method=6)
+y, x = np.mgrid[0:H, 0:W].astype(float)
+
+# the sky itself: black overhead, a little deep blue towards the bottom
+t = (y / H)[..., None]
+img = np.array([2, 3, 8]) * (1 - t) + np.array([9, 14, 32]) * t
+
+
+def clouds(cell):
+    """Smooth noise, for the patchy glow of the milky way."""
+    small = Image.fromarray((rng.random((H // cell + 2, W // cell + 2)) * 255).astype("uint8"))
+    return np.asarray(small.resize((W, H), Image.BICUBIC).filter(ImageFilter.GaussianBlur(cell / 2.5)), float) / 255
+
+
+# the milky way: a soft, patchy band from the lower left to the upper right
+across = (y - (H * 0.78 - x * 0.42)) / (H * 0.17)
+band = np.exp(-across ** 2)
+img += (band * (0.4 + clouds(160) * 0.8) * (0.25 + clouds(70) * 0.55))[..., None] * np.array([26, 28, 44])
+
+
+def stars(n, radius, bright, where=None):
+    xs, ys = rng.integers(3, W - 3, n), rng.integers(3, H - 3, n)
+    if where is not None:   # thicker inside the milky way
+        keep = rng.random(n) < where[ys, xs]
+        xs, ys = xs[keep], ys[keep]
+    d = np.arange(-3, 4)
+    for cx, cy, b, warm in zip(xs, ys, rng.uniform(*bright, len(xs)) , rng.random(len(xs))):
+        spot = np.exp(-(d[None, :] ** 2 + d[:, None] ** 2) / (2 * radius ** 2))
+        tint = np.array([1.0, 0.93, 0.82]) if warm < 0.12 else np.array([0.82, 0.89, 1.0])
+        img[cy - 3:cy + 4, cx - 3:cx + 4] += spot[..., None] * b * tint
+
+
+stars(5200, 0.55, (25, 120))          # dust
+stars(5000, 0.5, (30, 100), band)     # more of it in the band
+stars(650, 0.8, (90, 200))
+stars(70, 1.25, (170, 255))           # the few you'd name
+
+Image.fromarray(np.clip(img + rng.normal(0, 1.1, (H, W, 1)), 0, 255).astype("uint8")).save("public/sky.webp", quality=84, method=6)
 print("sky.webp")

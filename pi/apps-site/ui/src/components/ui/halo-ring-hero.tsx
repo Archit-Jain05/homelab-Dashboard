@@ -758,7 +758,12 @@ export function HaloRingHero({
     <div ref={trackRef} className="hrh-track" style={{ height: `calc(${height} + ${stillRun})` }}>
     <div ref={rootRef} className={"hrh-root" + (className ? " " + className : "")} style={{ height }}>
       <div ref={sceneRef} className="hrh-scene" aria-hidden="true">
-        <div ref={skyRef} className="hrh-sky" />
+        <div ref={skyRef} className="hrh-sky">
+          <i className="hrh-meteor" />
+          <i className="hrh-meteor" />
+          <i className="hrh-meteor" />
+          <i className="hrh-meteor" />
+        </div>
         <div ref={coverRef} className="hrh-cover" />
         <canvas ref={canvasRef} className="hrh-canvas" />
       </div>
