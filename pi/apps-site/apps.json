@@ -160,7 +160,122 @@
       "cards/pocketdesk-5.webp",
       "cards/pocketdesk-6.webp"
     ],
-    "cover": "cards/pocketdesk-cover.webp"
+    "cover": "cards/pocketdesk-cover.webp",
+    "install": {
+      "requirements": [
+        "An Android phone or tablet",
+        "A Windows 11 laptop with PocketDesk Desk installed (administrator needed once)",
+        "Bluetooth, or a USB cable with USB debugging turned on"
+      ],
+      "steps": [
+        {
+          "title": "Install Desk on the laptop",
+          "text": "Download Desk for Windows and run it; it asks for administrator. The installer isn't code-signed, so Windows says \"Windows protected your PC\": choose More info, then Run anyway. Desk then sits in the tray as the four-key PocketDesk icon."
+        },
+        {
+          "title": "Install the app on the phone",
+          "text": "Download the .apk on the phone and open it. Android asks once to let your browser install apps; allow it, then tap Install."
+        },
+        {
+          "title": "Connect",
+          "text": "Over Bluetooth: pair the phone with the laptop in Windows' Bluetooth settings, then pick the laptop on the app's connect screen. No developer mode is needed. Over USB: plug the phone in with USB debugging on."
+        },
+        {
+          "title": "Pair, once per device",
+          "text": "Click the Desk icon in the tray and choose Pair a device. Type the 6-digit code on the phone. The code works for 2 minutes and for one device, and five wrong tries close pairing."
+        },
+        {
+          "title": "Make it yours",
+          "text": "Swipe between pages, or tap the page title for a dial. Edit pages adds, hides, renames and reorders them: Pinned apps, Windows, Stats, Now playing, Keyboard, Cat Hop and more."
+        }
+      ],
+      "help": [
+        {
+          "q": "Windows says \"Windows protected your PC\"",
+          "a": "The installer isn't code-signed. Choose More info, then Run anyway. You can check the file against its SHA-256 on the Verify page first."
+        },
+        {
+          "q": "The phone can't find the laptop",
+          "a": "Pair them in Windows' Bluetooth settings first. A dropped link is retried every 5 seconds, and Refresh connection (on the connect screen and in the deck's top bar) retries at once."
+        },
+        {
+          "q": "The pairing code is refused",
+          "a": "A code lasts 2 minutes and works for one device. After five wrong tries pairing closes; open Pair a device again for a new code."
+        },
+        {
+          "q": "FPS or CPU temperature show a dash",
+          "a": "They need two optional extras on the laptop: PresentMon for FPS and PawnIO for CPU temperature. Without them the rest of the stats page works as normal."
+        },
+        {
+          "q": "How do I update?",
+          "a": "In the app: Settings, About, Check for updates. It finds the newest release here, downloads it and hands it to Android to install. Desk for Windows updates by running its newer installer."
+        }
+      ],
+      "uninstall": "Remove the app like any Android app. Remove Desk from Windows Settings, Installed apps. Clearing the app's data (Android Settings, Apps, PocketDesk, Storage) removes everything it stored on the phone."
+    },
+    "privacy": {
+      "summary": "No ads and no analytics. Everything between your phone and your laptop goes only to that laptop. The developer's server is involved only if you choose to make the optional account.",
+      "data": [
+        {
+          "title": "Between phone and laptop",
+          "text": "Your pairing code, button presses, keys typed on the Keyboard page and trackpad movements go to your laptop; the list of open windows, apps, performance figures and what is playing come back. This traffic goes only to the laptop you paired, never through the developer or another server."
+        },
+        {
+          "title": "Stored on the phone",
+          "text": "The pairing token, your page layout and settings, your best Cat Hop score and the city you picked for weather, in the app's private storage. Android backup is off, so none of it is copied to Google Drive. Clear data or uninstall removes it."
+        },
+        {
+          "title": "The optional account",
+          "text": "Only if you make one (Edit pages, Account and leaderboard): your email, a name shown on the leaderboard, your settings and your best score go to a small server run by the developer, over https. The password is kept only as a salted hash. You can delete the account and everything synced in the app."
+        }
+      ],
+      "permissions": [
+        {
+          "name": "Nearby devices (Bluetooth)",
+          "why": "To connect to a laptop you have already paired in Android's settings. The app doesn't scan for or track other devices."
+        },
+        {
+          "name": "Internet",
+          "why": "For the USB link (a local connection through the laptop), Wi-Fi, and the lookups listed here."
+        },
+        {
+          "name": "Vibration",
+          "why": "A short buzz when you press a button."
+        },
+        {
+          "name": "Install apps",
+          "why": "Only in this GitHub build, so Check for updates can hand a new version to Android's installer. Android still asks you to confirm."
+        }
+      ],
+      "network": [
+        {
+          "who": "api.github.com and github.com",
+          "what": "The newest release, and the download if you tap Update. Nothing about you or your phone is sent.",
+          "when": "A few seconds after the app opens, and when you tap Check for updates (GitHub build only)."
+        },
+        {
+          "who": "Open-Meteo",
+          "what": "The city you typed and its coordinates, for the clock's weather.",
+          "when": "Only if you use the weather."
+        },
+        {
+          "who": "lrclib.net",
+          "what": "A song's title, artist and length, to find its lyrics.",
+          "when": "Only when lyrics are on."
+        },
+        {
+          "who": "The developer's PocketDesk server",
+          "what": "Email, name, settings and best score.",
+          "when": "Only after you make an account or sign in."
+        },
+        {
+          "who": "A server address you type",
+          "what": "A status request, with the read-only key you entered.",
+          "when": "Only if you use the Server page."
+        }
+      ],
+      "policy": "https://github.com/Archit-Jain05/Pocket-Desk/blob/main/PRIVACY.md"
+    }
   },
   {
     "name": "LiveWall",
@@ -265,7 +380,95 @@
       "cards/livewall-1.webp",
       "cards/livewall-2.webp"
     ],
-    "cover": "cards/livewall-1.webp"
+    "cover": "cards/livewall-1.webp",
+    "install": {
+      "requirements": [
+        "64-bit Windows 10 (version 2004 or later) or Windows 11",
+        "Administrator, to install",
+        "Nothing else: the installer includes .NET"
+      ],
+      "steps": [
+        {
+          "title": "Download and run the installer",
+          "text": "The installer isn't code-signed, so Windows says \"Windows protected your PC\": choose More info, then Run anyway."
+        },
+        {
+          "title": "Choose the two options",
+          "text": "Live lock screen adds a small background service that plays your video, with the clock and widgets, on the lock and sign-in screens. While you're signed in it waits with nothing loaded, using about 6 MB. Start LiveWall when I sign in does what it says. Both are on by default."
+        },
+        {
+          "title": "Pick your video",
+          "text": "LiveWall opens when setup finishes. Choose a video (or a picture) for the desktop and for the lock screen."
+        },
+        {
+          "title": "Set up the lock screen",
+          "text": "Under Clock choose a style, a colour and a font, and under Widgets choose what goes on the lock screen, where, and in which size."
+        }
+      ],
+      "help": [
+        {
+          "q": "Windows says \"Windows protected your PC\"",
+          "a": "The installer isn't code-signed. Choose More info, then Run anyway."
+        },
+        {
+          "q": "My antivirus removed the lock screen service",
+          "a": "LiveWall's lock screen service runs as SYSTEM, watches the keyboard on the sign-in screen (to catch the key that wakes it) and changes Windows' lock screen settings. Some antivirus programs flag that combination by its behaviour; Kaspersky has reported it as a heuristic detection. Add C:\\Program Files\\LiveWall\\livewall.exe to its exclusions, then reinstall the lock screen under LiveWall, Lock screen, Install. LiveWall shows a notification after you sign in if its service has gone missing."
+        },
+        {
+          "q": "Some widgets don't show",
+          "a": "Weather needs a city (Widgets, Weather, Location). GitHub needs your username and shows public contributions only. AI limits reads Claude usage from the cswap tool and stays hidden without it. Homelab needs your dashboard's address and a read-only widget key."
+        },
+        {
+          "q": "The video uses too much power",
+          "a": "Turn on Pause on battery. The video also pauses while windows cover the desktop unless you choose Keep playing when windows cover the desktop. Work mode unloads the videos and frees their memory until you turn it off."
+        }
+      ],
+      "uninstall": "Uninstall LiveWall from Windows Settings, Installed apps. Uninstalling removes the lock screen service and gives the lock screen back to Windows."
+    },
+    "privacy": {
+      "summary": "LiveWall runs on your PC. It only connects to the services behind the widgets you turn on, and it needs deep access to Windows for the lock screen, which is explained below.",
+      "data": [
+        {
+          "title": "On your PC",
+          "text": "Your videos, pictures, settings and widget choices stay on your PC. The widgets that read your system (battery, calendar, clock) read it locally."
+        },
+        {
+          "title": "What the lock screen service does",
+          "text": "It runs as SYSTEM, plays your video on the lock and sign-in screens, watches the keyboard on the sign-in screen to catch the key that wakes it, and changes Windows' lock screen settings. It can be removed from LiveWall, Lock screen, or by uninstalling."
+        }
+      ],
+      "permissions": [
+        {
+          "name": "Administrator (installer)",
+          "why": "To install the program and the lock screen service."
+        },
+        {
+          "name": "SYSTEM (lock screen service)",
+          "why": "To draw on the lock and sign-in screens, which Windows only allows from the system account."
+        },
+        {
+          "name": "Keyboard on the sign-in screen",
+          "why": "To catch the key that wakes the lock screen. It is not stored or sent anywhere."
+        }
+      ],
+      "network": [
+        {
+          "who": "Open-Meteo",
+          "what": "The city you search for and its coordinates, to show the weather.",
+          "when": "Only if you turn on the Weather widget."
+        },
+        {
+          "who": "GitHub",
+          "what": "The username you enter, to read your public contributions.",
+          "when": "Only if you turn on the GitHub widget."
+        },
+        {
+          "who": "Your homelab dashboard",
+          "what": "A read-only summary request with the widget key you entered.",
+          "when": "Only if you turn on the Homelab widget; it refreshes every 2 minutes while the lock screen is up."
+        }
+      ]
+    }
   },
   {
     "name": "Pulse",
@@ -374,7 +577,100 @@
       "cards/pulse-3.webp",
       "cards/pulse-4.webp"
     ],
-    "cover": "cards/pulse-3.webp"
+    "cover": "cards/pulse-3.webp",
+    "install": {
+      "requirements": [
+        "Windows 10 or 11",
+        "Rainmeter 4.5 or later",
+        "The WindowsNowPlaying plugin, for the media card (optional)",
+        "The SF Pro Display font, or another font set in Theme.inc (optional)"
+      ],
+      "steps": [
+        {
+          "title": "Install Rainmeter",
+          "text": "Pulse is a skin for Rainmeter, so install Rainmeter first."
+        },
+        {
+          "title": "Install the skin",
+          "text": "Download the .rmskin file and double-click it. Keep Apply included layout ticked."
+        },
+        {
+          "title": "Add the optional parts",
+          "text": "For the media card, install the WindowsNowPlaying plugin; without it the card stays hidden and the calendar shows as usual. For the intended look, install SF Pro Display, or set another font in @Resources\\Theme.inc."
+        },
+        {
+          "title": "Adjust the layout",
+          "text": "The layout is made for 1920 x 1080 at 125% scaling with the taskbar at the top. On other screens, drag the widgets where you want them. To resize everything, change S (the scale) in @Resources\\Theme.inc."
+        },
+        {
+          "title": "Optional: the helper",
+          "text": "A small background program adds temperatures, device batteries, screen time, location and more. Install it with install-helper.ps1; it adds a scheduled task that starts it at every sign-in with admin rights."
+        }
+      ],
+      "help": [
+        {
+          "q": "The media card is missing",
+          "a": "It needs the WindowsNowPlaying plugin. Without it the card stays hidden and the calendar shows as usual."
+        },
+        {
+          "q": "Some cards show nothing or a dash",
+          "a": "Temperatures and Legion mode need the helper (and a Lenovo Legion or LOQ laptop). Device batteries, screen time and To Do also need the helper."
+        },
+        {
+          "q": "The widgets are the wrong size or place",
+          "a": "They're laid out for 1920 x 1080 at 125% with the taskbar at the top. Drag them where you want them, or change the scale S in @Resources\\Theme.inc."
+        },
+        {
+          "q": "The Homelab card has no data",
+          "a": "It needs the homelab dashboard: make a read-only key on its Widgets page and put the address and key in @Resources\\Homelab.inc, or right-click the card."
+        }
+      ],
+      "uninstall": "Remove the skin from Rainmeter's manager. Remove the helper with install-helper.ps1 -Uninstall."
+    },
+    "privacy": {
+      "summary": "Nothing leaves your PC except weather requests to Open-Meteo and the public GitHub profile you choose. Screen time, tasks and everything the helper collects stays on your PC.",
+      "data": [
+        {
+          "title": "What stays on your PC",
+          "text": "Screen time, your To Do tasks and everything else the helper collects stay in your user registry and in %LOCALAPPDATA%\\Pulse."
+        },
+        {
+          "title": "The helper",
+          "text": "The optional helper runs as a scheduled task with admin rights, because Lenovo's temperature interface needs them. It writes to HKCU\\Software\\Pulse. It isn't needed for the basic cards."
+        }
+      ],
+      "permissions": [
+        {
+          "name": "Rainmeter (no admin)",
+          "why": "The skin itself needs no special access."
+        },
+        {
+          "name": "Helper: administrator",
+          "why": "Only to read temperatures from Lenovo's WMI interface."
+        },
+        {
+          "name": "Speaker output level",
+          "why": "The media card listens to the output level (never the microphone) to check whether a stream with no length is really playing."
+        }
+      ],
+      "network": [
+        {
+          "who": "Open-Meteo",
+          "what": "Your rounded coordinates, for the weather.",
+          "when": "While the weather card is on."
+        },
+        {
+          "who": "GitHub",
+          "what": "The public profile name you set, to show contributions.",
+          "when": "While the GitHub card is on."
+        },
+        {
+          "who": "Your homelab dashboard",
+          "what": "A read-only summary request with your widget key.",
+          "when": "Only if you set up the Homelab card."
+        }
+      ]
+    }
   },
   {
     "name": "Homelab",
@@ -461,6 +757,93 @@
       "cards/homelab-2.webp",
       "cards/homelab-3.webp"
     ],
-    "cover": "cards/homelab-1.webp"
+    "cover": "cards/homelab-1.webp",
+    "install": {
+      "requirements": [
+        "An Android phone",
+        "A Homelab dashboard of your own running on your server, and its address",
+        "Your dashboard password"
+      ],
+      "steps": [
+        {
+          "title": "Download the app",
+          "text": "Download the .apk on your phone and open it. Android asks once to let your browser install apps; allow it, then tap Install."
+        },
+        {
+          "title": "Sign in",
+          "text": "Open Homelab, type your dashboard's address and password. If the dashboard also asks for an authenticator code, enter it. The phone stays signed in for 30 days."
+        },
+        {
+          "title": "Look around",
+          "text": "Overview, Apps, Sessions, Alerts, Terminal and Files are along the bottom. Stopping or restarting an app asks you to confirm."
+        },
+        {
+          "title": "Optional: lock it",
+          "text": "In the account panel turn on the fingerprint lock. The app then asks for a fingerprint, face or your phone's PIN when you open it and after a minute away."
+        },
+        {
+          "title": "Updates",
+          "text": "Homelab checks for a newer release when it opens, and Account, Check for updates does it on demand. An update shows its notes, downloads inside the app with a Cancel button, then hands off to Android's installer."
+        }
+      ],
+      "help": [
+        {
+          "q": "Android won't let me install the file",
+          "a": "Allow your browser to install apps when Android asks (Settings, Apps, Special access, Install unknown apps). It only asks once per app."
+        },
+        {
+          "q": "It can't reach my dashboard",
+          "a": "The address must be reachable from the phone: for a server on Tailscale, the phone needs Tailscale turned on. Check the address and that the dashboard is running."
+        },
+        {
+          "q": "An update won't install",
+          "a": "The first update asks you to allow installs from Homelab; allow it and tap Update again. Updates only install over the existing app because every release is signed with the same key."
+        },
+        {
+          "q": "I turned an update down but want it now",
+          "a": "Account, Check for updates always shows the newest release, even one you declined."
+        }
+      ],
+      "uninstall": "Uninstall it like any Android app. Your server and its data are not touched."
+    },
+    "privacy": {
+      "summary": "Homelab only talks to the server address you type in, and to GitHub to look for updates. There are no accounts, ads or analytics in the app.",
+      "data": [
+        {
+          "title": "Stored on the phone",
+          "text": "The server address and your sign-in token are kept in Android's secure storage. Signing out removes the token. Which notifications you have read is kept on the phone."
+        },
+        {
+          "title": "Everything else stays on your server",
+          "text": "The app shows what your server reports (apps, sessions, alerts, files, a terminal). That traffic goes only to the address you entered. The dashboard is plain HTTP inside the encrypted Tailscale network unless you put it behind HTTPS."
+        }
+      ],
+      "permissions": [
+        {
+          "name": "Internet",
+          "why": "To reach your server and GitHub."
+        },
+        {
+          "name": "Biometrics",
+          "why": "For the optional fingerprint lock. Your fingerprint never leaves Android."
+        },
+        {
+          "name": "Install apps",
+          "why": "So the in-app updater can hand a downloaded update to Android's installer. Android still asks you to confirm."
+        }
+      ],
+      "network": [
+        {
+          "who": "Your dashboard",
+          "what": "Status and actions you choose, with your sign-in token.",
+          "when": "While the app is open."
+        },
+        {
+          "who": "api.github.com and github.com",
+          "what": "The newest release, and the download if you tap Update. Nothing about you or your phone is sent.",
+          "when": "When the app opens (quietly) and when you tap Check for updates."
+        }
+      ]
+    }
   }
 ]

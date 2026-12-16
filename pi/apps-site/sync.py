@@ -30,11 +30,36 @@ def notes(body, names):
     """The release text as short lines: bullets unwrapped, the file list dropped (the page lists the files itself)."""
     out = []
     for line in (body or "").splitlines():
-        line = re.sub(r"^\s*(?:[-*+]|#{1,6})\s+", "", line.strip())
+        if line.lstrip().startswith("#"):
+            continue  # a heading ("What's new") only labels what follows
+        line = re.sub(r"^\s*[-*+]\s+", "", line.strip())
         line = re.sub(r"[*_`]{1,3}", "", line)
         if line and not any(line.startswith(n) for n in names):
             out.append(line[:400])
     return out[:12]
+
+
+def release_files(app, rel):
+    """The downloads one release itself carries (an older release's own files), each with the digest GitHub reports."""
+    out = []
+    for rule in app["assets"]:
+        found = next(((a, m) for a in rel["assets"] if (m := re.match(rule["match"], a["name"]))), None)
+        if not found:
+            continue
+        a, m = found
+        digest = (a.get("digest") or "").removeprefix("sha256:")
+        if re.fullmatch(r"[0-9a-f]{64}", digest):
+            out.append({"label": rule["label"], "platform": rule["platform"], "requires": rule["requires"],
+                        "version": m.group(1) if m.groups() else rel["tag_name"].lstrip("v"), "file": a["name"],
+                        "url": a["browser_download_url"], "bytes": a["size"], "sha256": digest})
+    return out
+
+
+def past(app, rel):
+    """One older release for the archive: what it said and what it carried."""
+    files = release_files(app, rel)
+    return {"version": rel["tag_name"].lstrip("v"), "tag": rel["tag_name"], "date": rel["published_at"][:10],
+            "notes": notes(rel["body"], [d["file"] for d in files])[:8], "downloads": files}
 
 
 def entry(app, releases):
@@ -67,7 +92,7 @@ def entry(app, releases):
         return None
     return {"version": tag.lstrip("v"), "released": r["published_at"][:10],
             "notes": notes(r["body"], [d["file"] for d in downloads]) or app.get("notes", []), "downloads": downloads,
-            "history": [{"version": o["tag_name"].lstrip("v"), "tag": o["tag_name"], "date": o["published_at"][:10]} for o in older[:8]]}
+            "history": [past(app, o) for o in older[:9]]}
 
 
 def sync(get=fetch, apps=None):

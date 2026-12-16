@@ -11,6 +11,21 @@ export type Download = {
   sha256: string
 }
 
+export type Install = {
+  requirements: string[]
+  steps: { title: string; text: string }[]
+  help: { q: string; a: string }[]
+  uninstall: string
+}
+
+export type Privacy = {
+  summary: string
+  data: { title: string; text: string }[]
+  permissions: { name: string; why: string }[]
+  network: { who: string; what: string; when: string }[]
+  policy?: string
+}
+
 export type Screen = { src: string; w: number; h: number; alt: string }
 
 export type App = {
@@ -28,7 +43,9 @@ export type App = {
   notes: string[]
   source: string
   downloads: Download[]
-  history: { version: string; tag?: string; date: string }[]
+  history: { version: string; tag?: string; date: string; notes?: string[]; downloads?: Download[] }[]
+  install: Install
+  privacy: Privacy
   screens: Screen[]
   cards: string[]
   cover: string
@@ -68,3 +85,23 @@ export function bestDownload(app: App): Download {
 }
 
 export const href = (d: Download) => d.url ?? "/dl/" + d.file
+
+/** One version of an app: what it said and the files it carried. */
+export type Release = { app: App; version: string; tag: string; date: string; notes: string[]; downloads: Download[]; latest: boolean }
+
+const tagIn = (d: Download) => d.url?.match(/\/download\/([^/]+)\//)?.[1]
+
+/** Every version of an app, newest first: the current one, then the archive. */
+export function releasesOf(app: App): Release[] {
+  const tag = app.downloads.map(tagIn).find((t) => t?.replace(/^v/, "") === app.version) ?? "v" + app.version
+  const current: Release = { app, version: app.version, tag, date: app.released, notes: app.notes, downloads: app.downloads.filter((d) => tagIn(d) === tag || !d.url), latest: true }
+  return [current, ...app.history.map((h) => ({ app, version: h.version, tag: h.tag ?? "v" + h.version, date: h.date, notes: h.notes ?? [], downloads: h.downloads ?? [], latest: false }))]
+}
+
+export const releaseUrl = (r: Release) => `${r.app.source}/releases/tag/${r.tag}`
+
+/** All apps' versions in one list, newest first. */
+export const feed = (apps: App[]) => apps.flatMap(releasesOf).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+
+/** The newest file of each kind of every app, for the checksum table. */
+export const latestFiles = (apps: App[]) => apps.flatMap((app) => app.downloads.map((d) => ({ app, d })))

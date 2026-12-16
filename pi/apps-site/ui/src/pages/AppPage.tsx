@@ -1,35 +1,8 @@
-import { useEffect, useState } from "react"
-import { Check, Copy, Download as DownloadIcon, ExternalLink } from "lucide-react"
+import { useEffect } from "react"
+import { Download as DownloadIcon } from "lucide-react"
 import { type App, type Download, bestDownload, day, href, mb } from "@/lib/apps"
-
-function Section({ id, title, children, first }: { id: string; title: string; children: React.ReactNode; first?: boolean }) {
-  return (
-    <section aria-labelledby={id} className={(first ? "" : "border-t border-line ") + "py-10"}>
-      <h2 id={id} className="mb-5 text-xl font-semibold tracking-tight md:text-2xl">
-        {title}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
-function Sha({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    navigator.clipboard?.writeText(value).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
-    })
-  }
-  return (
-    <div className="flex items-start gap-2">
-      <code className="min-w-0 break-all font-mono text-xs leading-relaxed text-ink-3">{value}</code>
-      <button type="button" onClick={copy} aria-label="Copy SHA-256" className="grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-bench hover:text-ink">
-        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-      </button>
-    </div>
-  )
-}
+import { AppHead } from "@/components/AppHead"
+import { Page, Section, Sha } from "@/components/bits"
 
 function Facts({ app, main }: { app: App; main: Download }) {
   const rows: [string, string][] = [
@@ -61,30 +34,8 @@ export function AppPage({ app, others }: { app: App; others: App[] }) {
   }, [app])
 
   return (
-    <div className="mx-auto max-w-5xl px-5 pb-20 pt-24 md:px-10 md:pt-28">
-
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
-        <img src={app.icon} alt="" width={112} height={112} className="size-24 rounded-[1.4rem] bg-bench object-cover sm:size-28" />
-        <div className="min-w-0 flex-1">
-          <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{app.name}</h1>
-          <p className="mt-1 text-ink-2">{app.tagline}</p>
-          <p className="mt-1 text-sm text-ink-3">
-            Archit Jain · {app.category}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-7 flex flex-wrap items-center gap-3">
-        <a
-          href={href(main)}
-          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-burgundy px-7 font-medium text-white transition-colors hover:bg-burgundy-hi"
-        >
-          <DownloadIcon className="size-5" /> Download for {main.platform}
-        </a>
-        <a href={app.source} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-line-strong px-6 text-ink-2 transition-colors hover:text-ink hover:bg-bench">
-          Source <ExternalLink className="size-4" />
-        </a>
-      </div>
+    <Page>
+      <AppHead app={app} tab="overview" />
 
       <div className="mt-8">
         <Facts app={app} main={main} />
@@ -167,15 +118,20 @@ export function AppPage({ app, others }: { app: App; others: App[] }) {
         {app.history.length > 0 && (
           <Section id="older" title="Older versions">
             <ul className="grid max-w-md divide-y divide-line">
-              {app.history.map((h) => (
+              {app.history.slice(0, 3).map((h) => (
                 <li key={h.version}>
-                  <a href={`${app.source}/releases/tag/${h.tag ?? "v" + h.version}`} className="flex min-h-11 items-center justify-between gap-4 py-2 hover:text-white">
+                  <a href={`#/app/${app.slug}/releases`} className="flex min-h-11 items-center justify-between gap-4 py-2 hover:text-white">
                     <span className="font-mono text-sm">{h.version}</span>
                     <span className="text-sm text-ink-3">{day(h.date)}</span>
                   </a>
                 </li>
               ))}
             </ul>
+            <p className="mt-4">
+              <a href={`#/app/${app.slug}/releases`} className="text-sm underline hover:text-white">
+                All {app.history.length + 1} versions, with their notes and files
+              </a>
+            </p>
           </Section>
         )}
 
@@ -197,6 +153,6 @@ export function AppPage({ app, others }: { app: App; others: App[] }) {
           </Section>
         )}
       </div>
-    </div>
+    </Page>
   )
 }

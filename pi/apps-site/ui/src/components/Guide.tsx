@@ -36,6 +36,7 @@ export function Guide() {
             </div>
           ))}
         </div>
+        <p className="mt-8"><a href="#/help" className="text-sm underline hover:text-white">The full install guide and questions</a></p>
         <h2 className="mt-16 text-2xl font-semibold tracking-tight">Check a download</h2>
         <p className="mt-3 max-w-2xl text-ink-2">
           Every file lists its SHA-256 on its app's page. After downloading, compute the file's hash and compare:{" "}

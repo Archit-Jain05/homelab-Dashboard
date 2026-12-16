@@ -85,7 +85,8 @@ class Sync(unittest.TestCase):
         {"label": "App", "platform": "Android", "requires": "Phone", "match": r"^X-(\d[\d.]*)\.apk$"}]}
     SHA = "a" * 64
 
-    def release(self, tag, digest="sha256:" + "a" * 64, body="- New thing\n- X-2.0.0.apk: the app", **kw):
+    def release(self, tag, digest="sha256:" + "a" * 64, body=None, **kw):
+        body = body or f"- New thing\n- X-{tag.lstrip('v')}.apk: the app"
         return {"tag_name": tag, "draft": False, "prerelease": False, "published_at": "2026-12-20T10:00:00Z", "body": body,
                 "assets": [{"name": f"X-{tag.lstrip('v')}.apk", "digest": digest, "size": 5,
                             "browser_download_url": f"https://github.com/o/x/releases/download/{tag}/X-{tag.lstrip('v')}.apk"}], **kw}
@@ -95,7 +96,8 @@ class Sync(unittest.TestCase):
         got = sync.entry(self.APP, [self.release("v2.0.0"), self.release("v1.9.0"), self.release("v3.0.0-rc", prerelease=True)])
         self.assertEqual((got["version"], got["released"], got["notes"]), ("2.0.0", "2026-12-20", ["New thing"]))
         self.assertEqual(got["downloads"][0]["sha256"], self.SHA)
-        self.assertEqual(got["history"], [{"version": "1.9.0", "tag": "v1.9.0", "date": "2026-12-20"}])
+        self.assertEqual([(h["version"], h["tag"], h["date"], h["notes"], [d["file"] for d in h["downloads"]]) for h in got["history"]],
+                         [("1.9.0", "v1.9.0", "2026-12-20", ["New thing"], ["X-1.9.0.apk"])])
 
     def test_a_file_the_newest_release_lacks_comes_from_the_last_release_that_had_it(self):
         import sync
