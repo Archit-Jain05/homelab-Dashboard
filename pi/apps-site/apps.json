@@ -4,7 +4,10 @@
     "tagline": "A stream deck from your phone",
     "text": "Turns an Android phone or tablet into a control surface for a Windows laptop: pinned apps, open windows, PC stats, now playing, a trackpad and a dock clock. Install the app on the phone and Desk on the laptop, then pair them.",
     "icon": "icons/pocketdesk.png",
-    "platforms": ["Android", "Windows"],
+    "platforms": [
+      "Android",
+      "Windows"
+    ],
     "version": "1.8.0",
     "released": "2026-12-14",
     "notes": [
@@ -15,12 +18,52 @@
     ],
     "source": "https://github.com/Archit-Jain05/Pocket-Desk",
     "downloads": [
-      {"label": "Android app", "platform": "Android", "version": "1.8.0", "file": "PocketDeck-1.8.0.apk", "requires": "Android phone or tablet"},
-      {"label": "Desk for Windows", "platform": "Windows", "version": "1.6.0", "file": "PocketDeck-Desk-Setup-1.6.0.exe", "requires": "Windows 11, administrator"}
+      {
+        "label": "Android app",
+        "platform": "Android",
+        "version": "1.8.0",
+        "file": "PocketDeck-1.8.0.apk",
+        "requires": "Android phone or tablet",
+        "url": "https://github.com/Archit-Jain05/Pocket-Desk/releases/download/v1.8.0/PocketDeck-1.8.0.apk",
+        "bytes": 56938909,
+        "sha256": "9ba23bda47d48098319e169dca2b63cf364e38b146c3aaf57d9098ed30a6addb"
+      },
+      {
+        "label": "Desk for Windows",
+        "platform": "Windows",
+        "version": "1.6.0",
+        "file": "PocketDeck-Desk-Setup-1.6.0.exe",
+        "requires": "Windows 11, administrator",
+        "url": "https://github.com/Archit-Jain05/Pocket-Desk/releases/download/v1.8.0/PocketDeck-Desk-Setup-1.6.0.exe",
+        "bytes": 90525290,
+        "sha256": "bfb9a970ce0de95070ba60d9f09b008fd5afe819398a399e40d8fd926d64feaa"
+      }
     ],
     "history": [
-      {"version": "1.7.0", "date": "2026-12-14"}, {"version": "1.6.0", "date": "2026-12-14"}, {"version": "1.5.0", "date": "2026-12-10"},
-      {"version": "1.4.0", "date": "2026-12-08"}, {"version": "1.3.0", "date": "2026-12-07"}, {"version": "1.0.0", "date": "2026-12-04"}
+      {
+        "version": "1.7.0",
+        "date": "2026-12-14"
+      },
+      {
+        "version": "1.6.0",
+        "date": "2026-12-14"
+      },
+      {
+        "version": "1.5.0",
+        "date": "2026-12-10"
+      },
+      {
+        "version": "1.4.0",
+        "date": "2026-12-08"
+      },
+      {
+        "version": "1.3.0",
+        "date": "2026-12-07"
+      },
+      {
+        "version": "1.0.0",
+        "date": "2026-12-04"
+      }
     ]
   },
   {
@@ -28,7 +71,9 @@
     "tagline": "Live video wallpaper for Windows",
     "text": "A video or picture behind the desktop icons and on the lock screen, with a clock, a greeting and widgets. It pauses while covered and, if you want, on battery.",
     "icon": "icons/livewall.png",
-    "platforms": ["Windows"],
+    "platforms": [
+      "Windows"
+    ],
     "version": "1.4.0",
     "released": "2026-12-11",
     "notes": [
@@ -40,10 +85,34 @@
     ],
     "source": "https://github.com/Archit-Jain05/LiveWall-Engine",
     "downloads": [
-      {"label": "Windows installer", "platform": "Windows", "version": "1.4.0", "file": "LiveWall-Setup-1.4.0.exe", "requires": "64-bit Windows 10 (2004 or later) or 11, administrator"}
+      {
+        "label": "Windows installer",
+        "platform": "Windows",
+        "version": "1.4.0",
+        "file": "LiveWall-Setup-1.4.0.exe",
+        "requires": "64-bit Windows 10 (2004 or later) or 11, administrator",
+        "url": "https://github.com/Archit-Jain05/LiveWall-Engine/releases/download/v1.4.0/LiveWall-Setup-1.4.0.exe",
+        "bytes": 50982889,
+        "sha256": "cbc27ebaff117db6fdb27527dba4359b04b95ca94c2ae8c31fb3915252b194a6"
+      }
     ],
     "history": [
-      {"version": "1.3.0", "date": "2026-12-07"}, {"version": "1.2.0", "date": "2026-12-07"}, {"version": "1.0.1", "date": "2026-12-07"}, {"version": "1.0.0", "date": "2026-12-07"}
+      {
+        "version": "1.3.0",
+        "date": "2026-12-07"
+      },
+      {
+        "version": "1.2.0",
+        "date": "2026-12-07"
+      },
+      {
+        "version": "1.0.1",
+        "date": "2026-12-07"
+      },
+      {
+        "version": "1.0.0",
+        "date": "2026-12-07"
+      }
     ]
   },
   {
@@ -51,7 +120,9 @@
     "tagline": "Black-glass widgets for Rainmeter",
     "text": "Square desktop widgets on a shared grid: CPU, memory, graphics, battery, network, weather, calendar, media, AI limits and more. They idle at near-zero CPU.",
     "icon": "icons/pulse.svg",
-    "platforms": ["Rainmeter"],
+    "platforms": [
+      "Rainmeter"
+    ],
     "version": "1.2.0",
     "released": "2026-12-10",
     "notes": [
@@ -61,10 +132,22 @@
     ],
     "source": "https://github.com/Archit-Jain05/MaxInfo_Widgets",
     "downloads": [
-      {"label": "Rainmeter skin", "platform": "Rainmeter", "version": "1.2.0", "file": "Pulse_1.2.0.rmskin", "requires": "Rainmeter on Windows 10 or 11"}
+      {
+        "label": "Rainmeter skin",
+        "platform": "Rainmeter",
+        "version": "1.2.0",
+        "file": "Pulse_1.2.0.rmskin",
+        "requires": "Rainmeter on Windows 10 or 11",
+        "url": "https://github.com/Archit-Jain05/MaxInfo_Widgets/releases/download/v1.2.0/Pulse_1.2.0.rmskin",
+        "bytes": 175024,
+        "sha256": "56432873de2ba3344f70c6b0cf4b284a994fc2ebc566226de8cbbd42f6dabcdd"
+      }
     ],
     "history": [
-      {"version": "1.0.0", "date": "2026-10-25"}
+      {
+        "version": "1.0.0",
+        "date": "2026-10-25"
+      }
     ]
   },
   {
@@ -72,7 +155,9 @@
     "tagline": "Your home server, from your phone",
     "text": "The phone app for my home server: its apps and containers, Claude Code sessions, alerts and a terminal, behind a fingerprint lock. It needs the homelab dashboard running on your own server.",
     "icon": "icons/homelab.svg",
-    "platforms": ["Android"],
+    "platforms": [
+      "Android"
+    ],
     "version": "1.0.0",
     "released": "2026-12-15",
     "notes": [
@@ -83,7 +168,13 @@
     ],
     "source": "https://github.com/Archit-Jain05/homelab-Dashboard",
     "downloads": [
-      {"label": "Android app", "platform": "Android", "version": "1.0.0", "file": "Homelab-1.0.0.apk", "requires": "Android phone"}
+      {
+        "label": "Android app",
+        "platform": "Android",
+        "version": "1.0.0",
+        "file": "Homelab-1.0.0.apk",
+        "requires": "Android phone"
+      }
     ],
     "history": []
   }

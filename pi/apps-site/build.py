@@ -2,7 +2,8 @@
 
 The site folder holds the downloads in dl/. This writes index.html and copies style.css, fonts/ and icons/ beside them.
 apps.json is the list (versions, dates, release notes, older versions); each file's size and SHA-256 are read from the file
-itself, so the page can't drift from what is served. To release a new version: put the new file in dl/, update its entry in
+itself, so the page can't drift from what is served; a download with a "url" lives on GitHub Releases and keeps its size and
+SHA-256 in apps.json. To release a new version: put the new file in dl/, update its entry in
 apps.json (version, released, notes, file names), build, deploy.sh. Older versions link to the GitHub releases."""
 import datetime
 import hashlib
@@ -33,6 +34,8 @@ def load(site):
     apps = json.loads((HERE / "apps.json").read_text("utf-8"))
     for app in apps:
         for d in app["downloads"]:
+            if "url" in d:  # on GitHub Releases: its size and SHA-256 are in apps.json (GitHub shows the same digest)
+                continue
             path = site / "dl" / d["file"]
             if not path.is_file():
                 raise SystemExit(f"missing download: {path}")
@@ -51,7 +54,7 @@ def download(a, d):
               <span class="label">{e(d['label'])} <span class="mono">{e(d['version'])}</span></span>
               <span class="req">{e(d['requires'])} · {mb(d['bytes'])}</span>
             </div>
-            <a class="btn" href="dl/{e(d['file'], quote=True)}" download aria-label="Download {e(a['name'])}: {e(d['label'])} {e(d['version'])}">Download</a>
+            <a class="btn" href="{e(d.get('url') or 'dl/' + d['file'], quote=True)}" aria-label="Download {e(a['name'])}: {e(d['label'])} {e(d['version'])}">Download</a>
             <details class="sum"><summary>SHA-256</summary><code>{d['sha256']}</code></details>
           </li>"""
 

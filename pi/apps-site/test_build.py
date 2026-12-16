@@ -16,7 +16,8 @@ class Build(unittest.TestCase):
         (self.site / "dl").mkdir()
         for app in json.loads((build.HERE / "apps.json").read_text("utf-8")):
             for d in app["downloads"]:
-                (self.site / "dl" / d["file"]).write_bytes(d["file"].encode() * 1000)
+                if "url" not in d:
+                    (self.site / "dl" / d["file"]).write_bytes(d["file"].encode() * 1000)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -26,13 +27,18 @@ class Build(unittest.TestCase):
         page = (self.site / "index.html").read_text("utf-8")
         for app in json.loads((build.HERE / "apps.json").read_text("utf-8")):
             for d in app["downloads"]:
+                if "url" in d:
+                    self.assertIn(d["sha256"], page)
+                    self.assertIn(f'href="{d["url"]}"', page)
+                    self.assertIn(build.mb(d["bytes"]), page)
+                    continue
                 data = (self.site / "dl" / d["file"]).read_bytes()
                 self.assertIn(hashlib.sha256(data).hexdigest(), page)
                 self.assertIn(f'href="dl/{d["file"]}"', page)
                 self.assertIn(build.mb(len(data)), page)
 
     def test_a_missing_file_stops_the_build_instead_of_publishing_a_dead_link(self):
-        next((self.site / "dl").iterdir()).unlink()
+        next((self.site / "dl").iterdir()).unlink()  # only Homelab is hosted here
         with self.assertRaises(SystemExit):
             build.main(self.site)
 
