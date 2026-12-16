@@ -4,6 +4,7 @@ import logo from "@/assets/logo-a.svg"
 import sky from "@/assets/sky.webp" // its name carries a content hash, so a new sky is never served from a cache
 import { AppCarousel } from "@/components/AppCarousel"
 import { Guide } from "@/components/Guide"
+import { HomeSections, Reach } from "@/components/HomeSections"
 
 // three.js is the heavy part: it loads on its own, after the page's text.
 const Hero = lazy(() => import("@/components/ui/halo-ring-hero"))
@@ -68,7 +69,9 @@ export function Home({ apps, intro, play }: { apps: App[]; intro: boolean; play:
           </div>
         </section>
 
+        <HomeSections apps={apps} />
         <Guide />
+        <Reach />
       </main>
     </>
   )
