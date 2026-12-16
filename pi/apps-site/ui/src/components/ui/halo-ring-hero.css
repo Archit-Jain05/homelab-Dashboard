@@ -43,7 +43,7 @@
 @keyframes hrh-nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
 @media (prefers-reduced-motion:reduce){.hrh-hint svg{animation:none}}
 /* shooting stars: each waits, streaks down to the left for a moment, and waits again (different lengths of wait, so they don't fall in step) */
-.hrh-meteor{position:absolute;width:clamp(90px,11cqw,190px);height:1.5px;border-radius:2px;background:linear-gradient(90deg,#fff,rgb(190 210 255/.55) 30%,transparent);filter:drop-shadow(0 0 5px rgb(190 210 255/.9));opacity:0;transform:rotate(-32deg);animation:hrh-meteor 7s linear infinite}
+.hrh-meteor{position:absolute;width:clamp(90px,11cqw,190px);height:1.5px;border-radius:2px;background:linear-gradient(90deg,#fff,rgb(190 210 255/.55) 30%,transparent);box-shadow:0 0 6px rgb(190 210 255/.7);opacity:0;transform:rotate(-32deg);will-change:transform,opacity;animation:hrh-meteor 7s linear infinite}
 .hrh-meteor::before{content:"";position:absolute;left:0;top:-1px;width:3.5px;height:3.5px;border-radius:50%;background:#fff}
 .hrh-meteor:nth-child(1){left:72%;top:9%;animation-duration:6.5s;animation-delay:.6s}
 .hrh-meteor:nth-child(2){left:38%;top:5%;animation-duration:9s;animation-delay:3.2s}

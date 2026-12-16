@@ -8,7 +8,7 @@ y, x = np.mgrid[0:H, 0:W].astype(float)
 
 # the sky itself: black overhead, a little deep blue towards the bottom
 t = (y / H)[..., None]
-img = np.array([2, 3, 8]) * (1 - t) + np.array([9, 14, 32]) * t
+img = np.array([2, 3, 8]) * (1 - t) + np.array([6, 9, 19]) * t
 
 
 def clouds(cell):
@@ -20,7 +20,7 @@ def clouds(cell):
 # the milky way: a soft, patchy band from the lower left to the upper right
 across = (y - (H * 0.78 - x * 0.42)) / (H * 0.17)
 band = np.exp(-across ** 2)
-img += (band * (0.4 + clouds(160) * 0.8) * (0.25 + clouds(70) * 0.55))[..., None] * np.array([26, 28, 44])
+img += (band * (0.4 + clouds(160) * 0.8) * (0.25 + clouds(70) * 0.55))[..., None] * np.array([22, 23, 32])
 
 
 def stars(n, radius, bright, where=None):
@@ -42,7 +42,7 @@ stars(70, 1.25, (170, 255))           # the few you'd name
 
 # a very light cyan glow rising from the bottom, strongest in the middle
 up = np.clip((y / H - 0.45) / 0.55, 0, 1) ** 2
-img += (up * (0.55 + 0.45 * np.exp(-((x / W - 0.5) * 2.2) ** 2)))[..., None] * np.array([6, 58, 68])
+img += (up * (0.55 + 0.45 * np.exp(-((x / W - 0.5) * 2.2) ** 2)))[..., None] * np.array([2, 20, 24])
 
 Image.fromarray(np.clip(img + rng.normal(0, 1.1, (H, W, 1)), 0, 255).astype("uint8")).save("src/assets/sky.webp", quality=84, method=6)
 print("sky.webp")

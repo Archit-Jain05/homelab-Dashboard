@@ -356,7 +356,8 @@ export function HaloRingHero({
 
     let built: Built | null = null
     try {
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" })
+      // multisampling costs most on dense screens, where the pixels are already small
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 1.75, alpha: true, powerPreference: "high-performance" })
       renderer.setClearColor(0x000000, 0)
       renderer.outputColorSpace = THREE.SRGBColorSpace
       const scene = new THREE.Scene()
@@ -400,6 +401,23 @@ export function HaloRingHero({
       built = null
     }
 
+    // ---- render resolution: the scene is drawn at up to 1.5 device pixels per CSS pixel. When more than about 7% of recent
+    // frames miss the 60 fps budget (18.5 ms, which still allows for a 60 Hz screen's jitter) it steps down (1.25, then 1),
+    // and if it has been perfectly smooth for about 5 s it goes up to the screen's own density, once ----
+    const prMax = Math.min(window.devicePixelRatio || 1, 2)
+    let pr = Math.min(prMax, 1.5)
+    let slowScore = 0 // recent slow frames, fading out (about 33 frames of memory): 7% slow settles near 2.3
+    let calm = 0
+    let cool = 0
+    let lowered = false
+    const setRes = (next: number) => {
+      pr = next
+      if (built) {
+        built.renderer.setPixelRatio(pr)
+        built.renderer.setSize(W, H, false)
+      }
+    }
+
     // ---- layout ----
     let W = 1
     let H = 1
@@ -415,7 +433,7 @@ export function HaloRingHero({
       root.style.setProperty("--hrh-nav", navH + "px")
       root.style.setProperty("--hrh-bar", barH + "px")
       if (built) {
-        built.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+        built.renderer.setPixelRatio(pr)
         built.renderer.setSize(W, H, false)
         built.camera.aspect = W / H
       }
@@ -469,6 +487,7 @@ export function HaloRingHero({
           tex.colorSpace = THREE.SRGBColorSpace
           tex.anisotropy = Math.min(8, maxAniso)
           built.mats[k].map = tex
+          built.renderer.initTexture(tex) // to the GPU now, behind the loading screen, not on the first frame of the dive
           built.mats[k].needsUpdate = true
         }
       }
@@ -516,7 +535,6 @@ export function HaloRingHero({
     let want = 0
     let ps = 0
     let psv = 0 // how fast the shift is moving, per second
-    let inside = false
     let pageMoved = 0 // when the page last scrolled
     const readScroll = () => {
       pageMoved = performance.now()
@@ -575,6 +593,7 @@ export function HaloRingHero({
     const slot = (Math.PI * 2) / n
 
     let spin = 0
+    let lastPageKey = ""
     let hinted = false
     const readScrollOnce = () => {
       if (!hinted) {
@@ -588,8 +607,26 @@ export function HaloRingHero({
     const draw = () => {
       raf = 0
       const now = performance.now()
-      const dt = Math.min(0.05, (now - lastFrame) / 1000)
+      const raw = (now - lastFrame) / 1000
+      const dt = Math.min(0.05, raw)
       lastFrame = now
+      if (built && raw < 0.2 && ready && playRef.current) {
+        if (cool > 0) cool--
+        else {
+          slowScore = slowScore * 0.97 + (raw > 0.0185 ? 1 : 0)
+          if (slowScore > 2.2 && pr > 1) {
+            setRes(Math.max(1, pr - 0.25))
+            lowered = true
+            slowScore = 0
+            calm = 0
+            cool = 45 // let the resized canvas settle before judging again
+          } else if (!lowered && pr < prMax && slowScore < 0.15 && ++calm >= 300) {
+            setRes(Math.min(prMax, pr + 0.25))
+            calm = 0
+            cool = 45
+          }
+        }
+      }
       const auto = clock()
       readScrollOnce()
       // the shift moves at a steady pace, easing in over the first moments, and stops when it gets there
@@ -604,106 +641,111 @@ export function HaloRingHero({
           psv = 0
         }
       }
-      if ((ps > 0.55) !== inside) {
-        inside = ps > 0.55
-        window.dispatchEvent(new CustomEvent("hero-inside", { detail: inside })) // the page header slides in with it
-      }
       const held = auto >= T.hold
       // the ring keeps turning while it waits (slowly) and once inside (at its idle speed). That turning is kept apart
       // from the timeline: the timeline follows the scroll and nothing else, so scrolling back up rewinds all of it.
       if (held && !reduced) spin += dt * lerp(YAW_BUILD, slot / 0.9, ps)
       const t = reduced ? T.end + 2 : Math.min(auto, T.hold) + ps * (T.end - T.hold)
 
-      // wordmark: letters rise, then the mark shrinks into the nav and the suffix writes in
-      if (markEl) {
-        const big = Math.min(58, Math.max(30, W * 0.034))
-        const small = W < 480 ? 14 : 15
-        const k = easeInOut3(span(t, T.shrink))
-        const fs = nav ? lerp(big, small, k) : big
-        markEl.style.opacity = nav ? "" : (1 - easeInOut3(span(t, [T.hold, T.hold + 0.5]))).toFixed(3)
-        markEl.style.fontSize = fs.toFixed(2) + "px"
-        const topBig = Math.round(H * 0.045)
-        const topNav = (navH - small) / 2 - small * 0.06
-        markEl.style.top = (nav ? lerp(topBig, topNav, k) : topBig).toFixed(2) + "px"
-        letters.forEach((el, i) => {
-          const p = easeOut3(clamp01((t - T.markIn[0] - i * 0.09) / 0.4))
-          el.style.transform = "translateY(" + ((1 - p) * 110).toFixed(1) + "%)"
-        })
-        // the suffix writes in between the name and its full stop: each letter
-        // opens its own width (so the stop slides along) and rises into it
-        extras.forEach((el, i) => {
-          const p = easeOut3(clamp01((t - T.suffix[0] - i * 0.035) / 0.28))
-          el.style.transform = "translateY(" + ((1 - p) * 110).toFixed(1) + "%)"
-          const box = el.parentElement
-          if (box) box.style.maxWidth = p >= 1 ? "none" : (p * 1.1).toFixed(3) + "em"
-        })
-        root.style.setProperty("--hrh-markw", Math.round(markEl.offsetWidth) + "px")
-      }
-
-      // odometer: every column rolls continuously, the ones column fastest
-      if (countEl) {
-        const c = countAt(t)
-        const rise = easeOut3(span(t, T.countRise))
-        const out = span(t, T.countOut)
-        countEl.style.opacity = (rise * (1 - out)).toFixed(3)
-        countEl.style.transform = "translateY(" + ((1 - rise) * 40 + out * -12).toFixed(1) + "px)"
-        countEl.style.visibility = out >= 1 || t <= 0 ? "hidden" : "visible"
-        cols.forEach((el, i) => {
-          el.style.transform = "translateY(" + (-odometer(c, 2 - i) * (100 / 11)).toFixed(3) + "%)"
-        })
-      }
-
-      if (hintRef.current) hintRef.current.style.opacity = reduced ? "0" : (easeOut3(span(auto, [T.hold - 0.2, T.hold + 0.3])) * (1 - span(ps, [0, 0.1]))).toFixed(3)
-
-      // sky and page cover
-      const skyK = easeOut3(span(t, T.sky))
-      if (skyRef.current) skyRef.current.style.opacity = skyK.toFixed(3)
-      if (coverRef.current) coverRef.current.style.opacity = (1 - skyK).toFixed(3)
-
-      // the page frames the scene
       const fk = easeOut3(span(t, T.frame))
-      const side = Math.round(lerp(0, W <= 720 ? 8 : 12, fk))
-      sceneEl.style.clipPath =
-        "inset(" + lerp(0, navH, fk).toFixed(1) + "px " + side + "px " + lerp(0, barH, fk).toFixed(1) + "px " + side + "px round " + lerp(0, 14, fk).toFixed(1) + "px)"
-      if (t >= T.idle && !reduced) sceneEl.setAttribute("data-live", "")
-      else sceneEl.removeAttribute("data-live")
-
-      // once a link has landed the timeline lets go of it, so its hover and
-      // focus styles (and their transition) work again
-      navItems.forEach((el, i) => {
-        const p = easeOut3(clamp01((t - T.links[0] - i * 0.05) / 0.3))
-        if (p >= 1) {
-          el.style.opacity = ""
-          el.style.transform = ""
-          el.style.visibility = ""
-          el.setAttribute("data-done", "")
-          return
+      // everything on the page (the wordmark, nav, headline, figures, panel) follows the timeline only: when it hasn't moved, nor has it
+      const pageKey = t + "|" + ps + "|" + (held ? 1 : 0) + "|" + W + "|" + H + "|" + navH + "|" + barH + "|" + (ready ? 1 : 0)
+      if (pageKey !== lastPageKey) {
+        lastPageKey = pageKey
+        // wordmark: letters rise, then the mark shrinks into the nav and the suffix writes in
+        if (markEl) {
+          const big = Math.min(58, Math.max(30, W * 0.034))
+          const small = W < 480 ? 14 : 15
+          const k = easeInOut3(span(t, T.shrink))
+          const fs = nav ? lerp(big, small, k) : big
+          markEl.style.opacity = nav ? "" : (1 - easeInOut3(span(t, [T.hold, T.hold + 0.5]))).toFixed(3)
+          markEl.style.fontSize = fs.toFixed(2) + "px"
+          // with the pill header at the top, a mark that would sit under it moves below it
+          const pillLeft = W < 640 ? W * 0.03 : W * 0.1
+          const clash = !nav && markImage && pillLeft < 28 + big * 1.9 * 0.95 + 12
+          const topBig = clash ? 86 : Math.round(H * 0.045)
+          const topNav = (navH - small) / 2 - small * 0.06
+          markEl.style.top = (nav ? lerp(topBig, topNav, k) : topBig).toFixed(2) + "px"
+          letters.forEach((el, i) => {
+            const p = easeOut3(clamp01((t - T.markIn[0] - i * 0.09) / 0.4))
+            el.style.transform = "translateY(" + ((1 - p) * 110).toFixed(1) + "%)"
+          })
+          // the suffix writes in between the name and its full stop: each letter
+          // opens its own width (so the stop slides along) and rises into it
+          extras.forEach((el, i) => {
+            const p = easeOut3(clamp01((t - T.suffix[0] - i * 0.035) / 0.28))
+            el.style.transform = "translateY(" + ((1 - p) * 110).toFixed(1) + "%)"
+            const box = el.parentElement
+            if (box) box.style.maxWidth = p >= 1 ? "none" : (p * 1.1).toFixed(3) + "em"
+          })
+          if (nav) root.style.setProperty("--hrh-markw", Math.round(markEl.offsetWidth) + "px")
         }
-        el.removeAttribute("data-done")
-        el.style.opacity = (p * 0.62).toFixed(3)
-        el.style.transform = "translateY(" + ((1 - p) * 8).toFixed(1) + "px)"
-        el.style.visibility = p > 0 ? "visible" : "hidden"
-      })
-      lines.forEach((el, i) => {
-        const p = easeOut3(span(t, i === 0 ? T.line1 : T.line2))
-        el.style.transform = "translateY(" + ((1 - p) * 105).toFixed(1) + "%)"
-      })
-      unders.forEach((el, i) => {
-        const p = easeInOut3(clamp01((t - T.underline[0] - i * 0.08) / 0.4))
-        el.style.backgroundSize = (p * 100).toFixed(1) + "% 1px"
-        const sup = el.firstElementChild as HTMLElement | null
-        if (sup) sup.style.opacity = (p * 0.6).toFixed(3)
-      })
-      statEls.forEach((el, i) => {
-        const st = stats[i]
-        if (!st) return
-        const p = easeOut3(span(t, T.stats))
-        const shown = span(t, [T.stats[0] - 0.12, T.stats[0] + 0.1])
-        const num = el.querySelector("b")
-        if (num) num.textContent = (st.value * p).toFixed(st.decimals || 0) + (st.suffix || "")
-        el.style.opacity = shown.toFixed(3)
-        el.style.transform = "translateY(" + ((1 - shown) * 8).toFixed(1) + "px)"
-      })
+
+        // odometer: every column rolls continuously, the ones column fastest
+        if (countEl) {
+          const c = countAt(t)
+          const rise = easeOut3(span(t, T.countRise))
+          const out = span(t, T.countOut)
+          countEl.style.opacity = (rise * (1 - out)).toFixed(3)
+          countEl.style.transform = "translateY(" + ((1 - rise) * 40 + out * -12).toFixed(1) + "px)"
+          countEl.style.visibility = out >= 1 || t <= 0 ? "hidden" : "visible"
+          cols.forEach((el, i) => {
+            el.style.transform = "translateY(" + (-odometer(c, 2 - i) * (100 / 11)).toFixed(3) + "%)"
+          })
+        }
+
+        if (hintRef.current) hintRef.current.style.opacity = reduced ? "0" : (easeOut3(span(auto, [T.hold - 0.2, T.hold + 0.3])) * (1 - span(ps, [0, 0.1]))).toFixed(3)
+
+        // sky and page cover
+        const skyK = easeOut3(span(t, T.sky))
+        if (skyRef.current) skyRef.current.style.opacity = skyK.toFixed(3)
+        if (coverRef.current) coverRef.current.style.opacity = (1 - skyK).toFixed(3)
+
+        // the page frames the scene
+        const side = Math.round(lerp(0, W <= 720 ? 8 : 12, fk))
+        sceneEl.style.clipPath =
+          "inset(" + lerp(0, navH, fk).toFixed(1) + "px " + side + "px " + lerp(0, barH, fk).toFixed(1) + "px " + side + "px round " + lerp(0, 14, fk).toFixed(1) + "px)"
+        if (t >= T.idle && !reduced) sceneEl.setAttribute("data-live", "")
+        else sceneEl.removeAttribute("data-live")
+
+        // once a link has landed the timeline lets go of it, so its hover and
+        // focus styles (and their transition) work again
+        navItems.forEach((el, i) => {
+          const p = easeOut3(clamp01((t - T.links[0] - i * 0.05) / 0.3))
+          if (p >= 1) {
+            el.style.opacity = ""
+            el.style.transform = ""
+            el.style.visibility = ""
+            el.setAttribute("data-done", "")
+            return
+          }
+          el.removeAttribute("data-done")
+          el.style.opacity = (p * 0.62).toFixed(3)
+          el.style.transform = "translateY(" + ((1 - p) * 8).toFixed(1) + "px)"
+          el.style.visibility = p > 0 ? "visible" : "hidden"
+        })
+        lines.forEach((el, i) => {
+          const p = easeOut3(span(t, i === 0 ? T.line1 : T.line2))
+          el.style.transform = "translateY(" + ((1 - p) * 105).toFixed(1) + "%)"
+        })
+        unders.forEach((el, i) => {
+          const p = easeInOut3(clamp01((t - T.underline[0] - i * 0.08) / 0.4))
+          el.style.backgroundSize = (p * 100).toFixed(1) + "% 1px"
+          const sup = el.firstElementChild as HTMLElement | null
+          if (sup) sup.style.opacity = (p * 0.6).toFixed(3)
+        })
+        statEls.forEach((el, i) => {
+          const st = stats[i]
+          if (!st) return
+          const p = easeOut3(span(t, T.stats))
+          const shown = span(t, [T.stats[0] - 0.12, T.stats[0] + 0.1])
+          const num = el.querySelector("b")
+          if (num) num.textContent = (st.value * p).toFixed(st.decimals || 0) + (st.suffix || "")
+          el.style.opacity = shown.toFixed(3)
+          el.style.transform = "translateY(" + ((1 - shown) * 8).toFixed(1) + "px)"
+        })
+
+      }
 
       // 3D
       if (built) {
