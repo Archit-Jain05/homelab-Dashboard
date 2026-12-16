@@ -3,7 +3,7 @@
 For each app in apps.json with a "repo", reads its latest published release (version, date, notes, older versions) and
 the SHA-256 and size GitHub reports for each file, and caches the result in releases.json beside this script. build.py
 merges the cache over apps.json. An app whose release can't be read keeps what it had; an app with no release (Homelab)
-stays as written in apps.json. Run by hook.py when GitHub sends a release event, and by cron as a fallback."""
+stays as written in apps.json. Run by hook.py when GitHub sends a release event, and a few minutes after boot (crontab @reboot) to catch releases made while the Pi was off."""
 import json
 import os
 import re
@@ -64,8 +64,10 @@ def entry(app, releases):
             "history": [{"version": o["tag_name"].lstrip("v"), "tag": o["tag_name"], "date": o["published_at"][:10]} for o in older[:8]]}
 
 
-def sync(get=fetch):
-    apps = json.loads((HERE / "apps.json").read_text("utf-8"))
+def sync(get=fetch, apps=None):
+    """Reads the releases into the cache. Returns (changed, failed): whether the cache changed, and whether any app couldn't be read."""
+    failed = False
+    apps = apps or json.loads((HERE / "apps.json").read_text("utf-8"))
     cache = json.loads(CACHE.read_text("utf-8")) if CACHE.exists() else {}
     for app in apps:
         if "repo" not in app:
@@ -74,17 +76,26 @@ def sync(get=fetch):
             found = entry(app, get(app["repo"]))
         except (OSError, ValueError, KeyError) as err:
             print(f"{app['name']}: kept the last release ({err})")
+            failed = True
             continue
         if found:
             cache[app["name"]] = found
             print(f"{app['name']}: {found['version']}")
         else:
             print(f"{app['name']}: no usable release yet, kept what it had")
-    tmp = CACHE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cache, indent=1), "utf-8", newline="\n")
-    tmp.replace(CACHE)
+    text = json.dumps(cache, indent=1)
+    changed = not CACHE.exists() or CACHE.read_text("utf-8") != text
+    if changed:
+        tmp = CACHE.with_suffix(".tmp")
+        tmp.write_text(text, "utf-8", newline="\n")
+        tmp.replace(CACHE)
+    return changed, failed
 
 
 if __name__ == "__main__":
-    sync()
-    build.main(sys.argv[1])
+    changed, failed = sync()
+    if changed:  # nothing new: the page stays exactly as it is
+        build.main(sys.argv[1])
+    else:
+        print("no new releases")
+    sys.exit(1 if failed else 0)  # non-zero lets the boot check try again (no network yet)

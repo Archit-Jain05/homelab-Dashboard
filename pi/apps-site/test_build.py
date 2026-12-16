@@ -98,3 +98,16 @@ class Sync(unittest.TestCase):
         self.assertTrue(hook.valid(b"s" * 40, b"{}", sig))
         self.assertFalse(hook.valid(b"s" * 40, b"{ }", sig))
         self.assertFalse(hook.valid(b"s" * 40, b"{}", None))
+
+    def test_the_boot_check_only_rebuilds_when_a_release_is_new(self):
+        import sync
+        sync.CACHE = Path(tempfile.mkdtemp()) / "r.json"
+        feed = {"o/x": [self.release("v2.0.0")]}
+        run = lambda: sync.sync(lambda r: feed[r], [self.APP])
+        self.assertEqual(run(), (True, False))     # first run: new
+        self.assertEqual(run(), (False, False))    # same release: nothing to do
+        feed["o/x"].insert(0, self.release("v2.1.0"))
+        self.assertEqual(run(), (True, False))     # released while the Pi was off
+        def offline(_):
+            raise OSError("offline")
+        self.assertEqual(sync.sync(offline, [self.APP]), (False, True))   # no network yet: tell cron to retry
