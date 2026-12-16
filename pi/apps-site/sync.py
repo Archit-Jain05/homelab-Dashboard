@@ -92,7 +92,7 @@ def sync(get=fetch, apps=None):
     text = json.dumps(cache, indent=1)
     changed = not CACHE.exists() or CACHE.read_text("utf-8") != text
     if changed:
-        tmp = CACHE.with_suffix(".tmp")
+        tmp = CACHE.with_suffix(f".{os.getpid()}.tmp")   # its own: the webhook, the boot check and a manual run can overlap
         tmp.write_text(text, "utf-8", newline="\n")
         tmp.replace(CACHE)
     return changed, failed

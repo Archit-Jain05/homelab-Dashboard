@@ -9,6 +9,7 @@ import datetime
 import hashlib
 import html
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -175,7 +176,7 @@ def write_data(site):
     """data.json for the single-page site (ui/): the apps with sizes and checksums filled in."""
     apps = load(Path(site))
     out = Path(site) / "data.json"
-    tmp = out.with_suffix(".tmp")
+    tmp = out.with_suffix(f".{os.getpid()}.tmp")   # its own, so two runs at once don't take each other's file
     tmp.write_text(json.dumps(apps, indent=1, ensure_ascii=False), "utf-8", newline="\n")
     tmp.replace(out)
     print(f"{out}: {len(apps)} apps")
