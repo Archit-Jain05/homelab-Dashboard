@@ -505,7 +505,9 @@ export function HaloRingHero({
     // ---- scroll drives the shift: 0 = the ring seen from above, 1 = inside it ----
     let target = 0
     let ps = 0
+    let pageMoved = 0 // when the page last scrolled
     const readScroll = () => {
+      pageMoved = performance.now()
       const r = track.getBoundingClientRect()
       const runPx = r.height - H
       // the first part of the scroll changes nothing (the ring stays as the oval), then the shift runs the rest of the way
@@ -523,7 +525,11 @@ export function HaloRingHero({
       const inset = H - navH - barH
       if (Math.abs(top) > 2 || Math.abs(e.clientY - top - (navH + inset / 2)) > inset * 0.28) return
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1
-      const dx = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      // an up-and-down scroll already on its way passes straight through, so cards sliding under the cursor can't trap
+      // it; the ring takes the wheel once the page has come to rest
+      if (!sideways && performance.now() - pageMoved < 350) return
+      const dx = (sideways ? e.deltaX : e.deltaY) * unit
       e.preventDefault()
       const d = (dx / Math.max(320, W)) * 2.4   // down or right: the cards move left
       drag += d
@@ -554,7 +560,6 @@ export function HaloRingHero({
     const slot = (Math.PI * 2) / n
 
     let spin = 0
-    let extra = 0
     let hinted = false
     const readScrollOnce = () => {
       if (!hinted) {
@@ -575,10 +580,10 @@ export function HaloRingHero({
       ps += (target - ps) * (1 - Math.exp(-dt * 6))
       if (Math.abs(target - ps) < 0.0004) ps = target
       const held = auto >= T.hold
-      // the ring keeps turning while it waits, and after the shift it carries on at its idle speed
-      if (held && !reduced) spin += dt * YAW_BUILD * (1 - ps)
-      if (ps >= 0.999 && !reduced) extra += dt
-      const t = reduced ? T.end + 2 : Math.min(auto, T.hold) + ps * (T.end - T.hold) + extra
+      // the ring keeps turning while it waits (slowly) and once inside (at its idle speed). That turning is kept apart
+      // from the timeline: the timeline follows the scroll and nothing else, so scrolling back up rewinds all of it.
+      if (held && !reduced) spin += dt * lerp(YAW_BUILD, slot / 0.9, ps)
+      const t = reduced ? T.end + 2 : Math.min(auto, T.hold) + ps * (T.end - T.hold)
 
       // wordmark: letters rise, then the mark shrinks into the nav and the suffix writes in
       if (markEl) {
