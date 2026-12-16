@@ -79,7 +79,88 @@
         "requires": "Windows 11, administrator",
         "match": "^PocketDe[cs]k-Desk-Setup-(\\d[\\d.]*)\\.exe$"
       }
-    ]
+    ],
+    "slug": "pocketdesk",
+    "category": "Tools",
+    "about": [
+      "PocketDesk turns a spare phone or tablet into a control deck for your Windows laptop, shown on its side next to your keyboard.",
+      "It needs the free PocketDesk Desk program on your laptop (Windows 11). Connect over Bluetooth, with no developer mode needed, or over USB. Pairing uses a code shown on the laptop. There is no account, no ads and no tracking: the phone only talks to your own laptop."
+    ],
+    "features": [
+      {
+        "title": "Apps and windows",
+        "text": "Launch pinned apps, bring a window forward or minimise it from the taskbar page."
+      },
+      {
+        "title": "Live stats",
+        "text": "FPS, CPU, GPU, temperatures, network and battery, updating as you play."
+      },
+      {
+        "title": "Now playing",
+        "text": "A turntable or cassette, lyrics and volume for whatever is playing."
+      },
+      {
+        "title": "Keyboard and trackpad",
+        "text": "A full keyboard and numpad for the laptop, or the phone's own keyboard, plus a trackpad."
+      },
+      {
+        "title": "Your pages",
+        "text": "Workflows, system switches for Wi-Fi, Bluetooth and the mic, earbuds battery and more. Add, hide and reorder them."
+      },
+      {
+        "title": "Cat Hop",
+        "text": "A small runner game for the wait, with an optional leaderboard."
+      }
+    ],
+    "screens": [
+      {
+        "src": "shots/pocketdesk-1.webp",
+        "w": 1200,
+        "h": 540,
+        "alt": "Pinned apps grid"
+      },
+      {
+        "src": "shots/pocketdesk-2.webp",
+        "w": 1200,
+        "h": 540,
+        "alt": "The taskbar: open windows"
+      },
+      {
+        "src": "shots/pocketdesk-3.webp",
+        "w": 1200,
+        "h": 540,
+        "alt": "Live PC stats"
+      },
+      {
+        "src": "shots/pocketdesk-4.webp",
+        "w": 1200,
+        "h": 540,
+        "alt": "Now playing, on a turntable"
+      },
+      {
+        "src": "shots/pocketdesk-5.webp",
+        "w": 1200,
+        "h": 540,
+        "alt": "A full keyboard"
+      },
+      {
+        "src": "shots/pocketdesk-6.webp",
+        "w": 1200,
+        "h": 540,
+        "alt": "Cat Hop, the runner game"
+      }
+    ],
+    "cards": [
+      "cards/pocketdesk-art-icon.webp",
+      "cards/pocketdesk-art-cat.webp",
+      "cards/pocketdesk-1.webp",
+      "cards/pocketdesk-2.webp",
+      "cards/pocketdesk-3.webp",
+      "cards/pocketdesk-4.webp",
+      "cards/pocketdesk-5.webp",
+      "cards/pocketdesk-6.webp"
+    ],
+    "cover": "cards/pocketdesk-cover.webp"
   },
   {
     "name": "LiveWall",
@@ -137,7 +218,54 @@
         "requires": "64-bit Windows 10 (2004 or later) or 11, administrator",
         "match": "^LiveWall-Setup-(\\d[\\d.]*)\\.exe$"
       }
-    ]
+    ],
+    "slug": "livewall",
+    "category": "Personalisation",
+    "about": [
+      "LiveWall is a live video wallpaper for Windows, for both the desktop and the lock screen, with a clock, a greeting and widgets on the lock screen.",
+      "The installer includes everything it needs, .NET among them, and runs on 64-bit Windows 10 (2004 or later) and Windows 11. Uninstalling removes its service and gives the lock screen back to Windows."
+    ],
+    "features": [
+      {
+        "title": "Desktop wallpaper",
+        "text": "Your video or picture behind the desktop icons. It pauses while it is covered and, if you want, on battery."
+      },
+      {
+        "title": "Live lock screen",
+        "text": "Your video plays on the lock and sign-in screens. While you are signed in it waits with nothing loaded, using about 6 MB."
+      },
+      {
+        "title": "Clock and greeting",
+        "text": "Four clock styles in any colour, a greeting for the time of day, and any font you have installed. The clock can flip like a split-flap board or be drawn in by a pen."
+      },
+      {
+        "title": "Widgets",
+        "text": "Calendar, weather, battery, analog clock, GitHub contributions, AI limits, quote of the day, countdown, your home server and picture slideshows, in four sizes."
+      },
+      {
+        "title": "Colours",
+        "text": "Colourful, black and white, or one colour, with the widget background and border matched to the wallpaper or set by you."
+      }
+    ],
+    "screens": [
+      {
+        "src": "shots/livewall-1.webp",
+        "w": 1147,
+        "h": 1000,
+        "alt": "The lock screen: your video, a clock and a greeting"
+      },
+      {
+        "src": "shots/livewall-2.webp",
+        "w": 1200,
+        "h": 844,
+        "alt": "LiveWall Settings: desktop wallpaper and playback options"
+      }
+    ],
+    "cards": [
+      "cards/livewall-1.webp",
+      "cards/livewall-2.webp"
+    ],
+    "cover": "cards/livewall-1.webp"
   },
   {
     "name": "Pulse",
@@ -181,7 +309,72 @@
         "requires": "Rainmeter on Windows 10 or 11",
         "match": "^Pulse_(\\d[\\d.]*)\\.rmskin$"
       }
-    ]
+    ],
+    "slug": "pulse",
+    "category": "Personalisation",
+    "about": [
+      "Pulse is a set of black-glass desktop widgets for Rainmeter on Windows 10 and 11: square cards on a shared grid, continuous corners and smooth animations. Everything idles at near-zero CPU, and animations only run while something moves.",
+      "Install Rainmeter first, then open the .rmskin file. Some widgets need an optional helper or a plugin; the project page lists what each one needs."
+    ],
+    "features": [
+      {
+        "title": "System cards",
+        "text": "CPU, memory, both GPUs and network, each with a ring, sparkline and the busiest process on hover."
+      },
+      {
+        "title": "Media turntable",
+        "text": "The cover art of whatever is playing as a spinning record, with a tonearm that tracks the song."
+      },
+      {
+        "title": "Calendar, weather and To Do",
+        "text": "Today and the month, current conditions without an API key, and your open Microsoft To Do tasks."
+      },
+      {
+        "title": "GitHub and AI limits",
+        "text": "Your last three months of contributions, and 5-hour and weekly usage per Claude account."
+      },
+      {
+        "title": "Homelab",
+        "text": "Your home server's state, memory, temperature, storage and newest alert, from the homelab dashboard."
+      },
+      {
+        "title": "Screen time",
+        "text": "Today's total, hourly bars and your top apps, with a full breakdown on click."
+      }
+    ],
+    "screens": [
+      {
+        "src": "shots/pulse-1.webp",
+        "w": 1200,
+        "h": 575,
+        "alt": "Pulse on the desktop"
+      },
+      {
+        "src": "shots/pulse-2.webp",
+        "w": 416,
+        "h": 1000,
+        "alt": "Calendar, AI limits and GitHub"
+      },
+      {
+        "src": "shots/pulse-3.webp",
+        "w": 374,
+        "h": 1000,
+        "alt": "Battery, CPU, memory, GPUs, network, weather and screen time"
+      },
+      {
+        "src": "shots/pulse-4.webp",
+        "w": 1000,
+        "h": 1000,
+        "alt": "The screen time breakdown"
+      }
+    ],
+    "cards": [
+      "cards/pulse-1.webp",
+      "cards/pulse-2.webp",
+      "cards/pulse-3.webp",
+      "cards/pulse-4.webp"
+    ],
+    "cover": "cards/pulse-3.webp"
   },
   {
     "name": "Homelab",
@@ -218,6 +411,56 @@
         "requires": "Android phone",
         "match": "^Homelab-(\\d[\\d.]*)\\.apk$"
       }
-    ]
+    ],
+    "slug": "homelab",
+    "category": "Tools",
+    "about": [
+      "Homelab is the phone app for my home server, a Raspberry Pi 4. It shows what is wrong at a glance, and lets me start, stop and restart apps and run a backup from anywhere on my Tailscale network.",
+      "It is built for my own server, so it needs a Homelab dashboard of your own to connect to. The source for both is on GitHub."
+    ],
+    "features": [
+      {
+        "title": "Everything at a glance",
+        "text": "Every app, container and Claude Code session on the server, live."
+      },
+      {
+        "title": "A terminal that stays",
+        "text": "Tabs that keep running when you leave the screen."
+      },
+      {
+        "title": "Alerts",
+        "text": "A drawer for what needs attention, and a sheet for your account."
+      },
+      {
+        "title": "Locked by fingerprint",
+        "text": "The app asks for your fingerprint when you come back to it."
+      }
+    ],
+    "screens": [
+      {
+        "src": "shots/homelab-1.webp",
+        "w": 462,
+        "h": 1000,
+        "alt": "Memory, apps and sessions at a glance"
+      },
+      {
+        "src": "shots/homelab-2.webp",
+        "w": 462,
+        "h": 1000,
+        "alt": "Every app and its containers, with start, restart and stop"
+      },
+      {
+        "src": "shots/homelab-3.webp",
+        "w": 462,
+        "h": 1000,
+        "alt": "Claude Code sessions running on the server"
+      }
+    ],
+    "cards": [
+      "cards/homelab-1.webp",
+      "cards/homelab-2.webp",
+      "cards/homelab-3.webp"
+    ],
+    "cover": "cards/homelab-1.webp"
   }
 ]

@@ -1,4 +1,4 @@
-"""Fills the apps page from GitHub Releases, then rebuilds it.   python sync.py <site folder>
+"""Fills the apps page from GitHub Releases, then rewrites its data.json.   python sync.py <site folder>
 
 For each app in apps.json with a "repo", reads its latest published release (version, date, notes, older versions) and
 the SHA-256 and size GitHub reports for each file, and caches the result in releases.json beside this script. build.py
@@ -94,8 +94,8 @@ def sync(get=fetch, apps=None):
 
 if __name__ == "__main__":
     changed, failed = sync()
-    if changed:  # nothing new: the page stays exactly as it is
-        build.main(sys.argv[1])
-    else:
+    if not changed:
         print("no new releases")
+    # only the data: the page itself (ui/, built on the PC) is copied by deploy.sh and never written here
+    build.write_data(sys.argv[1])
     sys.exit(1 if failed else 0)  # non-zero lets the boot check try again (no network yet)

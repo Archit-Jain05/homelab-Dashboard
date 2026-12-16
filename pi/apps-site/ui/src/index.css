@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@font-face { font-family: "Rubik"; font-weight: 400; font-display: swap; src: url("/fonts/Rubik-Regular.woff") format("woff"); }
+@font-face { font-family: "Rubik"; font-weight: 500; font-display: swap; src: url("/fonts/Rubik-Medium.woff") format("woff"); }
+@font-face { font-family: "Rubik"; font-weight: 600; font-display: swap; src: url("/fonts/Rubik-SemiBold.woff") format("woff"); }
+@font-face { font-family: "Geist Mono"; font-weight: 400 600; font-display: swap; src: url("/fonts/GeistMono.woff") format("woff"); }
+
+/* Dark only: black ground, charcoal steps, one burgundy. */
+@theme {
+  --font-sans: "Rubik", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --color-ground: #000000;
+  --color-well: #0d0d0d;
+  --color-bench: #1a1a1a;
+  --color-raised: #262626;
+  --color-ink: #f2f2f2;
+  --color-ink-2: #c4c4c4;
+  --color-ink-3: #8f8f8f;
+  --color-burgundy: #6d001a;
+  --color-burgundy-hi: #8c0a28;
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-line-strong: rgb(255 255 255 / 0.24);
+}
+
+:root {
+  color-scheme: dark;
+  --color-background: #000;
+  --color-foreground: #f2f2f2;
+}
+
+html { background: #000; scroll-padding-top: 1rem; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+body {
+  margin: 0;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; }
+::selection { background: var(--color-burgundy); color: #fff; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
+
+/* the carousel and screenshot strips scroll sideways without a visible bar */
+.strip { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.strip::-webkit-scrollbar { display: none; }
+.strip > * { scroll-snap-align: start; }
+
+/* pen-written loader */
+.pen path {
+  fill: none; stroke: currentColor; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1 2; stroke-dashoffset: 1.01;
+  animation: pen-write calc(var(--for) * var(--write)) cubic-bezier(.35, 0, .45, 1) calc(var(--at) * var(--write) + 150ms) forwards;
+}
+@keyframes pen-write { to { stroke-dashoffset: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pen path { animation-duration: 1ms; animation-delay: 0ms; }
+  * { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

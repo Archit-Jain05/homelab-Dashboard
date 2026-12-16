@@ -14,6 +14,8 @@ class Build(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.site = Path(self.tmp.name)
         (self.site / "dl").mkdir()
+        cache, build.CACHE = build.CACHE, self.site / "no-releases.json"   # this PC's own release cache must not leak in
+        self.addCleanup(setattr, build, "CACHE", cache)
         for app in json.loads((build.HERE / "apps.json").read_text("utf-8")):
             for d in app["downloads"]:
                 if "url" not in d:
@@ -41,6 +43,14 @@ class Build(unittest.TestCase):
         next((self.site / "dl").iterdir()).unlink()  # only Homelab is hosted here
         with self.assertRaises(SystemExit):
             build.main(self.site)
+
+    def test_the_data_file_the_page_reads_has_every_app_with_checksums(self):
+        build.write_data(self.site)
+        data = json.loads((self.site / "data.json").read_text("utf-8"))
+        self.assertEqual([a["slug"] for a in data], [a["slug"] for a in json.loads((build.HERE / "apps.json").read_text("utf-8"))])
+        for d in (d for a in data for d in a["downloads"]):
+            self.assertRegex(d["sha256"], "^[0-9a-f]{64}$")
+        self.assertFalse((self.site / "index.html").exists())   # the data never overwrites the page
 
     def test_text_is_escaped(self):
         self.assertEqual(build.e("<script>"), "&lt;script&gt;")

@@ -15,6 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 e = html.escape
+CACHE = HERE / "releases.json"  # written by sync.py from GitHub Releases; tests point it elsewhere
 
 
 def mb(n):
@@ -32,8 +33,7 @@ def slug(text):
 
 def load(site):
     apps = json.loads((HERE / "apps.json").read_text("utf-8"))
-    cache = HERE / "releases.json"  # written by sync.py from GitHub Releases
-    found = json.loads(cache.read_text("utf-8")) if cache.exists() else {}
+    found = json.loads(CACHE.read_text("utf-8")) if CACHE.exists() else {}
     for app in apps:
         app.update(found.get(app["name"], {}))
         for d in app["downloads"]:
@@ -171,6 +171,16 @@ def page(apps):
 """
 
 
+def write_data(site):
+    """data.json for the single-page site (ui/): the apps with sizes and checksums filled in."""
+    apps = load(Path(site))
+    out = Path(site) / "data.json"
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(apps, indent=1, ensure_ascii=False), "utf-8", newline="\n")
+    tmp.replace(out)
+    print(f"{out}: {len(apps)} apps")
+
+
 def main(site):
     site = Path(site)
     apps = load(site)
@@ -182,4 +192,4 @@ def main(site):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    write_data(sys.argv[2]) if sys.argv[1] == "--data" else main(sys.argv[1])
