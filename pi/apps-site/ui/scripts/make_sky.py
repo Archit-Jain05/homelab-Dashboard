@@ -1,4 +1,4 @@
-"""Draws public/sky.webp: a night sky full of stars (the shooting stars are CSS, halo-ring-hero.css).   py scripts/make_sky.py"""
+"""Draws src/assets/sky.webp: a night sky full of stars with a faint cyan glow at the bottom (the shooting stars are CSS, halo-ring-hero.css).   py scripts/make_sky.py"""
 import numpy as np
 from PIL import Image, ImageFilter
 
@@ -40,5 +40,9 @@ stars(5000, 0.5, (30, 100), band)     # more of it in the band
 stars(650, 0.8, (90, 200))
 stars(70, 1.25, (170, 255))           # the few you'd name
 
-Image.fromarray(np.clip(img + rng.normal(0, 1.1, (H, W, 1)), 0, 255).astype("uint8")).save("public/sky.webp", quality=84, method=6)
+# a very light cyan glow rising from the bottom, strongest in the middle
+up = np.clip((y / H - 0.45) / 0.55, 0, 1) ** 2
+img += (up * (0.55 + 0.45 * np.exp(-((x / W - 0.5) * 2.2) ** 2)))[..., None] * np.array([6, 58, 68])
+
+Image.fromarray(np.clip(img + rng.normal(0, 1.1, (H, W, 1)), 0, 255).astype("uint8")).save("src/assets/sky.webp", quality=84, method=6)
 print("sky.webp")

@@ -1,12 +1,11 @@
 import { lazy, Suspense, useMemo } from "react"
 import { type App } from "@/lib/apps"
+import sky from "@/assets/sky.webp" // its name carries a content hash, so a new sky is never served from a cache
 import { AppCarousel } from "@/components/AppCarousel"
 import { Guide } from "@/components/Guide"
 
 // three.js is the heavy part: it loads on its own, after the page's text.
 const Hero = lazy(() => import("@/components/ui/halo-ring-hero"))
-
-const SKY = "/sky.webp"
 
 /** One card list for the ring: the apps take turns, so no two neighbours are the same app. */
 function ringCards(apps: App[]) {
@@ -35,7 +34,7 @@ export function Home({ apps, intro, play }: { apps: App[]; intro: boolean; play:
             name="Apps"
             nameSuffix=" by Archit"
             cards={cards}
-            sky={SKY}
+            sky={sky}
             play={play}
             nav={false}
             loadingLabel="Loading apps"
