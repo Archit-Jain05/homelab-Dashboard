@@ -53,6 +53,8 @@ export type HaloRingHeroProps = {
   nav?: boolean
   /** Shown under the ring while it waits to be scrolled. */
   hint?: string
+  /** A picture (a logo) shown big in place of the name's letters; the name is then only its accessible label. */
+  markImage?: string
   className?: string
 }
 
@@ -309,6 +311,7 @@ export function HaloRingHero({
   run = "90svh",
   nav = true,
   hint = "Scroll",
+  markImage,
   className,
 }: HaloRingHeroProps) {
   const trackRef = React.useRef(null as HTMLDivElement | null)
@@ -775,6 +778,14 @@ export function HaloRingHero({
 
       <div className="hrh-ui">
         <h1 ref={markRef} className="hrh-mark" aria-label={name + nameSuffix}>
+          {markImage ? (
+            <span aria-hidden="true">
+              <i data-l="">
+                <img src={markImage} alt="" className="hrh-logo" />
+              </i>
+            </span>
+          ) : (
+            <>
           {mark.map((ch, i) => (
             <span key={"m" + i} aria-hidden="true">
               <i data-l="">{ch === " " ? "\u00a0" : ch}</i>
@@ -790,6 +801,8 @@ export function HaloRingHero({
           <span aria-hidden="true">
             <i data-l="">.</i>
           </span>
+            </>
+          )}
         </h1>
 
         <div ref={countRef} className="hrh-count" aria-hidden="true" style={{ opacity: 0 }}>

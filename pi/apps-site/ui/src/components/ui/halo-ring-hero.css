@@ -51,3 +51,4 @@
 .hrh-meteor:nth-child(4){left:18%;top:16%;animation-duration:13s;animation-delay:8s}
 @keyframes hrh-meteor{0%{opacity:0;transform:rotate(-32deg) translateX(0)}2%{opacity:1}11%{opacity:.8}15%,100%{opacity:0;transform:rotate(-32deg) translateX(-38cqw)}}
 @media (prefers-reduced-motion:reduce){.hrh-meteor{display:none}}
+.hrh-logo{display:block;height:1.9em;width:auto}

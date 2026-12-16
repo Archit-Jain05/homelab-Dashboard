@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo } from "react"
 import { type App } from "@/lib/apps"
+import logo from "@/assets/logo-a.svg"
 import sky from "@/assets/sky.webp" // its name carries a content hash, so a new sky is never served from a cache
 import { AppCarousel } from "@/components/AppCarousel"
 import { Guide } from "@/components/Guide"
@@ -37,6 +38,7 @@ export function Home({ apps, intro, play }: { apps: App[]; intro: boolean; play:
             sky={sky}
             play={play}
             nav={false}
+            markImage={logo}
             loadingLabel="Loading apps"
             links={[
               { label: "Apps", href: "#apps-section" },
