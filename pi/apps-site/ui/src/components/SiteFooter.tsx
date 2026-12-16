@@ -38,6 +38,7 @@ export function SiteFooter({ apps }: { apps: App[] }) {
               <li><a href="#/help" className={LINK}>Install and help</a></li>
               <li><a href="#/verify" className={LINK}>Verify a download</a></li>
               <li><a href="#/about" className={LINK}>About</a></li>
+              <li><a href="#/contact" className={LINK}>Contact</a></li>
             </ul>
           </nav>
           <nav aria-label="Source" className="col-span-2 sm:col-span-1">

@@ -9,6 +9,7 @@ export type Route =
   | { name: "help" }
   | { name: "verify" }
   | { name: "about" }
+  | { name: "contact" }
 
 const TABS: Tab[] = ["overview", "releases", "install", "privacy"]
 
@@ -17,7 +18,7 @@ function parse(hash: string): Route | null {
   if (!hash.startsWith("#/")) return null // an in-page anchor: the page stays where it is
   const [a, b, c] = hash.slice(2).split("/")
   if (a === "app" && b) return { name: "app", slug: decodeURIComponent(b), tab: TABS.find((t) => t === c) ?? "overview" }
-  if (a === "apps" || a === "releases" || a === "help" || a === "verify" || a === "about") return { name: a }
+  if (a === "apps" || a === "releases" || a === "help" || a === "verify" || a === "about" || a === "contact") return { name: a }
   return { name: "home" }
 }
 

@@ -14,6 +14,7 @@ const Catalog = lazy(() => import("@/pages/Catalog").then((m) => ({ default: m.C
 const ReleaseFeed = lazy(() => import("@/pages/ReleaseFeed").then((m) => ({ default: m.ReleaseFeed })))
 const Help = lazy(() => import("@/pages/Help").then((m) => ({ default: m.Help })))
 const Verify = lazy(() => import("@/pages/Verify").then((m) => ({ default: m.Verify })))
+const Contact = lazy(() => import("@/pages/Contact").then((m) => ({ default: m.Contact })))
 const About = lazy(() => import("@/pages/About").then((m) => ({ default: m.About })))
 
 // Fetch the hero (three.js) while the loader writes, so it is ready when the loader lifts.
@@ -72,6 +73,8 @@ function Body({ route, apps, intro, play }: { route: Route; apps: AppData[]; int
       return <Verify apps={apps} />
     case "about":
       return <About apps={apps} />
+    case "contact":
+      return <Contact apps={apps} />
     case "app": {
       const app = apps.find((a) => a.slug === route.slug)
       if (!app) return <NotFound what={`No app called "${route.slug}".`} />

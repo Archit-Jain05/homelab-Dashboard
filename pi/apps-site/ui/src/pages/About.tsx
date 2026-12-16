@@ -41,9 +41,14 @@ export function About({ apps }: { apps: App[] }) {
       </Section>
 
       <Section id="links" title="Elsewhere">
-        <a href="https://github.com/Archit-Jain05" className={OUTLINE}>
-          GitHub <ExternalLink className="size-4" />
-        </a>
+        <div className="flex flex-wrap gap-3">
+          <a href="#/contact" className={OUTLINE}>
+            Contact me
+          </a>
+          <a href="https://github.com/Archit-Jain05" className={OUTLINE}>
+            GitHub <ExternalLink className="size-4" />
+          </a>
+        </div>
       </Section>
     </Page>
   )

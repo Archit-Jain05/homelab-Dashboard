@@ -33,7 +33,8 @@ export function SiteHeader({ route }: { route: Route }) {
         {item("releases", "#/releases", "Releases")}
         {item("help", "#/help", "Help")}
         {item("about", "#/about", "About", " hidden sm:inline-block")}
-        <a href="https://github.com/Archit-Jain05" className={LINK + " hidden md:inline-block"}>
+        {item("contact", "#/contact", "Contact", " hidden sm:inline-block")}
+        <a href="https://github.com/Archit-Jain05" className={LINK + " hidden lg:inline-block"}>
           GitHub
         </a>
       </nav>
