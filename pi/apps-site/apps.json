@@ -209,6 +209,15 @@
         "requires": "Android phone"
       }
     ],
-    "history": []
+    "history": [],
+    "repo": "Archit-Jain05/homelab-Dashboard",
+    "assets": [
+      {
+        "label": "Android app",
+        "platform": "Android",
+        "requires": "Android phone",
+        "match": "^Homelab-(\\d[\\d.]*)\\.apk$"
+      }
+    ]
   }
 ]
