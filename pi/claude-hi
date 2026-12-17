@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # claude-hi: say one short "hi" from every Claude account saved in cswap, so each account's 5-hour window starts now.
 # Uses Haiku and a throwaway folder to keep it cheap; the accounts go one after another (the Pi has little memory).
-# Runs as the login user: by hand, from the dashboard (Sessions: Send hi now), or daily from claude-hi.timer.
-# Writes the outcome to ~/.local/state/claude-hi/last ("<unix time> ok|failed <said>/<accounts>") for the dashboard.
+# Runs as the login user: by hand, from the dashboard (Sessions: Send hi now), or at each account's own daily time
+# (claude-hi-<n>.timer starts claude-hi@<n>.service, which runs "claude-hi <n>").
+# Writes the outcome to ~/.local/state/claude-hi/last ("<unix time> ok|failed <said>/<accounts>") and, for each account,
+# to ~/.local/state/claude-hi/last.<n> ("<unix time> ok|failed") for the dashboard.
+# Only one run at a time: two accounts set for the same minute go one after the other (the Pi has little memory).
 # Usage: claude-hi            all accounts
 #        claude-hi 2 3        only accounts 2 and 3
 set -u
 export PATH="$HOME/.local/bin:$PATH"
 state="$HOME/.local/state/claude-hi"
 mkdir -p "$state"
+exec 9>"$state/lock"
+flock -w 3000 9 || { echo "another claude-hi is still running"; exit 1; }
 record() { printf '%s %s %s/%s\n' "$(date +%s)" "$1" "$2" "$3" > "$state/last"; }
 command -v cswap >/dev/null || { echo "cswap is not installed"; record failed 0 0; exit 1; }
 
@@ -30,7 +35,9 @@ for n in $accounts; do
     if reply=$(timeout 180 cswap run "$n" --no-share -- -p "hi" --model haiku 2>"$dir/err"); then
         echo "said hi (${reply:0:60})"
         said=$((said + 1))
+        printf '%s ok\n' "$(date +%s)" > "$state/last.$n"
     else
+        printf '%s failed\n' "$(date +%s)" > "$state/last.$n"
         echo "FAILED: $(tail -2 "$dir/err" | tr '\n' ' ')"
         echo "    If it says the login expired, run: cswap login $n"
     fi

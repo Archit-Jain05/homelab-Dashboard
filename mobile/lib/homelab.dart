@@ -66,15 +66,39 @@ class Session {
   final int memMb;
 }
 
-/// The Claude "hi" sender (mirrors ClaudeHi in web/lib/homelab.ts): the daily time or null, the last run, running now.
+/// One Claude account the sender says hi from (mirrors HiAccount in web/lib/homelab.ts): its own daily time (null: off) and last run.
+class HiAccount {
+  HiAccount.fromJson(Map<String, dynamic> j)
+      : number = j['number'],
+        label = j['label'] ?? '',
+        at = j['at'],
+        lastAt = j['lastAt'],
+        lastOk = j['lastOk'];
+  final int number;
+  final String label;
+  final String? at;
+  final int? lastAt;
+  final bool? lastOk;
+}
+
+/// The Claude "hi" sender (mirrors ClaudeHi in web/lib/homelab.ts): each account's daily time, the earliest of them or null, the last run, running now.
 class ClaudeHi {
   ClaudeHi.fromJson(Map<String, dynamic> j)
       : at = j['at'],
+        accounts = [for (final a in (j['accounts'] as List? ?? const [])) HiAccount.fromJson(a as Map<String, dynamic>)], // older helpers leave it out
         lastAt = j['lastAt'],
         lastOk = j['lastOk'],
         lastText = j['lastText'] ?? '',
         running = j['running'] ?? false;
   final String? at;
+  final List<HiAccount> accounts;
+
+  /// The daily times in a few words, "08:00" or "08:00 and 09:30", or null when none is set.
+  String? get daily {
+    final times = {for (final a in accounts) if (a.at != null) a.at!}.toList()..sort();
+    return times.isNotEmpty ? times.join(' and ') : at;
+  }
+
   final int? lastAt;
   final bool? lastOk;
   final String lastText; // "said/accounts", e.g. "2/2"

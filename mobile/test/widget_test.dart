@@ -186,6 +186,44 @@ void main() {
     expect(actions.last, {'action': 'claude.hi'});
   });
 
+  Map<String, dynamic> withAccounts() => snapshot()
+    ..['claudeHi'] = {
+      'at': '08:00',
+      'accounts': [
+        {'number': 1, 'label': 'one@example.test', 'at': '08:00', 'lastAt': 1795944258, 'lastOk': true},
+        {'number': 2, 'label': 'two@example.test', 'at': '09:30', 'lastAt': null, 'lastOk': null},
+      ],
+      'lastAt': 1795944258,
+      'lastOk': true,
+      'lastText': '2/2',
+      'running': false,
+    };
+
+  test('each Claude account has its own time, and the times read in a few words', () {
+    final hi = Snapshot.fromJson(withAccounts()).claudeHi!;
+    expect([for (final a in hi.accounts) (a.number, a.at)], [(1, '08:00'), (2, '09:30')]);
+    expect(hi.daily, '08:00 and 09:30');
+    expect(Snapshot.fromJson(snapshot()).claudeHi!.accounts, isEmpty); // a helper from before per-account times
+    expect(Snapshot.fromJson(snapshot()).claudeHi!.daily, '08:00'); // and its single time still reads
+  });
+
+  testWidgets('the hi sender shows every account with its time, and turns one off by itself', (tester) async {
+    final actions = <Object?>[];
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(withAccounts(), actions), onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sessions'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Account 2'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Every day at 08:00'), findsOneWidget);
+    expect(find.text('Every day at 09:30'), findsOneWidget);
+    final off = find.text('Turn off').last; // the second account's
+    await tester.ensureVisible(off);
+    await tester.pumpAndSettle();
+    await tester.tap(off);
+    await tester.pumpAndSettle();
+    expect(actions.last, {'action': 'claude.schedule', 'target': '2=off'});
+  });
+
   test('reads host, services, network, trends and portals, and does without them', () {
     final s = Snapshot.fromJson(full());
     expect(s.host!.cpuPct, 11); // 0.42 over 4 cores

@@ -6,8 +6,20 @@ export type Session = { name: string; running: boolean; starting: boolean; memMb
 /** A Claude Code session open on the Pi now, wherever it was started. managed: it runs inside a project's server, which already counts its memory. */
 export type LiveSession = { id: string; name: string; where: string; project: string | null; busy: boolean; startedAt: number; memMb: number; managed: boolean };
 export type Alert = { text: string; at: number; attention: boolean };
-/** The Claude "hi" sender: the daily time (or null), the last run (unix time, all accounts answered, "said/accounts"), running now. */
-export type ClaudeHi = { at: string | null; lastAt: number | null; lastOk: boolean | null; lastText: string; running: boolean };
+/** One Claude account the sender says hi from, with its own daily time (null: off) and its own last run. */
+export type HiAccount = { number: number; label: string; at: string | null; lastAt: number | null; lastOk: boolean | null };
+/**
+ * The Claude "hi" sender: each account's daily time (accounts; older helpers leave it out), the earliest of them (at, or null),
+ * the last run (unix time, all accounts answered, "said/accounts"), running now.
+ */
+export type ClaudeHi = { at: string | null; accounts?: HiAccount[]; lastAt: number | null; lastOk: boolean | null; lastText: string; running: boolean };
+
+/** The daily times in a few words: "Off", "Every day 08:00", "Every day 08:00 and 09:30". */
+export function hiTimes(hi: ClaudeHi): string {
+  const times = [...new Set((hi.accounts ?? []).map((a) => a.at).filter((t): t is string => !!t))].sort();
+  if (!times.length) return hi.at ? `Every day ${hi.at}` : "Off";
+  return `Every day ${times.join(" and ")}`;
+}
 export type Snapshot = {
   totalMb: number;
   systemMb: number; // used memory that belongs to no listed app or session

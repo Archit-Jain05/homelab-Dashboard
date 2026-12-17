@@ -2,7 +2,7 @@ import { authorize, sameOrigin } from "@/lib/server/auth";
 import { helper } from "@/lib/server/helper";
 
 const ACTIONS = ["app.start", "app.stop", "app.restart", "app.logs", "session.start", "session.stop", "backup.run", "claude.hi", "claude.schedule", "pi.reboot"];
-const SCHEDULE = /^(([01][0-9]|2[0-3]):[0-5][0-9]|off)$/; // the helper checks it again
+const SCHEDULE = /^([0-9]{1,3}=)?(([01][0-9]|2[0-3]):[0-5][0-9]|off)$/; // "08:00" or "off" for every account, "2=08:00" or "2=off" for one; the helper checks it again
 
 export async function POST(req: Request) {
   const who = authorize(req);

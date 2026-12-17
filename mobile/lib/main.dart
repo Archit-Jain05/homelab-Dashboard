@@ -1615,7 +1615,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                       child: Text(
                         hi.running
                             ? 'Saying hi from every account'
-                            : '${hi.at == null ? 'Hi sender off' : 'Says hi daily at ${hi.at}'}${hi.lastAt == null ? '' : ', last ${ago(hi.lastAt)} (${hi.lastText})'}',
+                            : '${hi.daily == null ? 'Hi sender off' : 'Says hi daily at ${hi.daily}'}${hi.lastAt == null ? '' : ', last ${ago(hi.lastAt)} (${hi.lastText})'}',
                         style: small,
                       ),
                     ),
@@ -1791,7 +1791,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             child: const Text('Daily Claude hi', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
           ),
           const SizedBox(height: 6),
-          const Text("Says a short hi from every Claude account on the Pi, so each account's 5-hour window starts counting.", style: TextStyle(color: muted, height: 1.4)),
+          const Text("Says a short hi from each Claude account on the Pi, so each account's 5-hour window starts counting. Every account has its own time.", style: TextStyle(color: muted, height: 1.4)),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: sending || busy.isNotEmpty ? null : () => _act('claude.hi'),
@@ -1801,43 +1801,84 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             label: Text(sending ? 'Saying hi' : 'Send hi now'),
           ),
           const SizedBox(height: 10),
+          if (hi.accounts.isNotEmpty) ...[
+            for (final a in hi.accounts) _hiAccount(a),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: busy.isNotEmpty ? null : () => _pickHiTime(hi),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                    icon: const Icon(LucideIcons.clock, size: 16),
+                    label: Text(hi.at == null ? 'Set a daily time' : 'Every day at ${hi.at}'),
+                  ),
+                ),
+                if (hi.at != null) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: busy.isNotEmpty ? null : () => _act('claude.schedule', 'off'),
+                    style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+                    child: const Text('Turn off'),
+                  ),
+                ],
+              ],
+            ),
+          const SizedBox(height: 10),
+          Text('${hi.daily == null ? 'Off: no daily time.' : "Times are the Pi's."} $last', style: small),
+        ],
+      ),
+    );
+  }
+
+  /// One Claude account: its name, its own daily time, and when it last said hi.
+  Widget _hiAccount(HiAccount a) {
+    final said = a.lastAt == null ? null : '${a.lastOk == true ? 'Said hi' : 'Failed'} ${ago(a.lastAt)}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Account ${a.number}', style: const TextStyle(fontWeight: FontWeight.w500)),
+          if (a.label.isNotEmpty) Text(a.label, style: small, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: busy.isNotEmpty ? null : () => _pickHiTime(hi),
+                  onPressed: busy.isNotEmpty ? null : () => _pickHiTime(null, a),
                   style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
                   icon: const Icon(LucideIcons.clock, size: 16),
-                  label: Text(hi.at == null ? 'Set a daily time' : 'Every day at ${hi.at}'),
+                  label: Text(a.at == null ? 'Set a daily time' : 'Every day at ${a.at}'),
                 ),
               ),
-              if (hi.at != null) ...[
+              if (a.at != null) ...[
                 const SizedBox(width: 8),
                 TextButton(
-                  onPressed: busy.isNotEmpty ? null : () => _act('claude.schedule', 'off'),
+                  onPressed: busy.isNotEmpty ? null : () => _act('claude.schedule', '${a.number}=off'),
                   style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
                   child: const Text('Turn off'),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: 10),
-          Text('${hi.at == null ? 'Off: no daily time.' : "On (the Pi's time)."} $last', style: small),
+          if (said != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(said, style: small.copyWith(color: a.lastOk == true ? muted : bad))),
         ],
       ),
     );
   }
 
-  Future<void> _pickHiTime(ClaudeHi hi) async {
-    final now = hi.at?.split(':');
+  /// The time for one account ([a]), or, from a helper that predates per-account times, for all of them ([hi]).
+  Future<void> _pickHiTime(ClaudeHi? hi, [HiAccount? a]) async {
+    final now = (a?.at ?? hi?.at)?.split(':');
     final picked = await showTimePicker(
       context: context,
       initialTime: now == null ? const TimeOfDay(hour: 8, minute: 0) : TimeOfDay(hour: int.parse(now[0]), minute: int.parse(now[1])),
-      helpText: 'Say hi every day at',
+      helpText: a == null ? 'Say hi every day at' : 'Account ${a.number} says hi every day at',
     );
     if (picked == null || !mounted) return;
     String two(int n) => n.toString().padLeft(2, '0');
-    await _act('claude.schedule', '${two(picked.hour)}:${two(picked.minute)}');
+    await _act('claude.schedule', '${a == null ? '' : '${a.number}='}${two(picked.hour)}:${two(picked.minute)}');
   }
 
   Widget _sessionRow(Session s) => _Row(

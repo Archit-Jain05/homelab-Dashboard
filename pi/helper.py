@@ -107,9 +107,11 @@ def user_systemctl(*args):
     return run(["runuser", "-u", SESSION_USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{SESSION_UID}", "systemctl", "--user", *args])
 
 
-# ---- Claude "hi" sender: claude-hi (as the login user) starts every account's 5-hour window, now or at a daily time ----
-HI_TIMER = f"/home/{SESSION_USER}/.config/systemd/user/claude-hi.timer"
+# ---- Claude "hi" sender: claude-hi (as the login user) starts each account's 5-hour window, now or at its own daily time ----
+HI_DIR = f"/home/{SESSION_USER}/.config/systemd/user"
+HI_TIMER = f"{HI_DIR}/claude-hi.timer"   # the earlier single timer (every account at one time); retired when an account gets its own
 HI_STATE = f"/home/{SESSION_USER}/.local/state/claude-hi/last"
+CSWAP_PATH = f"/home/{SESSION_USER}/.local/bin:/usr/local/bin:/usr/bin:/bin"
 HHMM = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
 
@@ -119,17 +121,108 @@ def as_user(cmd, content=None):
     return p.returncode, p.stdout, p.stderr
 
 
-def timer_unit(at):
-    return f"[Unit]\nDescription=Say hi from every Claude account at {at} (homelab dashboard)\n\n[Timer]\nOnCalendar=*-*-* {at}:00\n\n[Install]\nWantedBy=timers.target\n"
+def hi_timer(n):
+    return f"{HI_DIR}/claude-hi-{n}.timer"
+
+
+def timer_unit(at, n=None):
+    """The daily timer: for account n (it starts claude-hi@n.service), or the earlier one for every account (claude-hi.service)."""
+    who, unit = (f"Claude account {n}", f"Unit=claude-hi@{n}.service\n") if n is not None else ("every Claude account", "")
+    return f"[Unit]\nDescription=Say hi from {who} at {at} (homelab dashboard)\n\n[Timer]\nOnCalendar=*-*-* {at}:00\n{unit}\n[Install]\nWantedBy=timers.target\n"
+
+
+def timer_at(path):
+    m = re.search(r"^OnCalendar=\*-\*-\* ([0-9]{2}:[0-9]{2}):00$", read(path), re.M)
+    return m.group(1) if m else None
+
+
+_hi_accounts = (0.0, [])
+
+
+def hi_accounts(fresh=False):
+    """The accounts cswap holds, [{"number", "label"}]. Kept for five minutes: the snapshot is read every few seconds and cswap takes a moment."""
+    global _hi_accounts
+    when, known = _hi_accounts
+    if fresh or time.time() - when > 300:
+        code, out, _ = as_user(["env", f"PATH={CSWAP_PATH}", "cswap", "list", "--json"])
+        try:
+            listed = json.loads(out[out.index("{"):])["accounts"] if not code and "{" in out else None
+        except (ValueError, KeyError):
+            listed = None
+        if isinstance(listed, list):
+            known = [{"number": a["number"], "label": str(a.get("email") or f"Account {a['number']}")} for a in listed if isinstance(a, dict) and isinstance(a.get("number"), int)]
+            _hi_accounts = (time.time(), known)
+    return known
 
 
 def claude_hi():
-    at = re.search(r"^OnCalendar=\*-\*-\* ([0-9]{2}:[0-9]{2}):00$", read(HI_TIMER), re.M)
+    legacy = timer_at(HI_TIMER)
+    accounts = []
+    for a in hi_accounts():
+        mine = read(f"{HI_STATE}.{a['number']}").split()   # "<unix time> ok|failed"
+        good = len(mine) == 2 and mine[0].isdigit() and mine[1] in ("ok", "failed")
+        accounts.append({"number": a["number"], "label": a["label"], "at": timer_at(hi_timer(a["number"])) or legacy,
+                         "lastAt": int(mine[0]) if good else None, "lastOk": mine[1] == "ok" if good else None})
+    times = sorted({a["at"] for a in accounts if a["at"]}) or ([legacy] if legacy else [])
     last = read(HI_STATE).split()
     ok = len(last) >= 3 and last[0].isdigit() and last[1] in ("ok", "failed") and re.fullmatch(r"[0-9]+/[0-9]+", last[2])
     state = user_systemctl("show", "claude-hi.service", "-p", "ActiveState")[1]
-    return {"at": at.group(1) if at else None, "lastAt": int(last[0]) if ok else None, "lastOk": last[1] == "ok" if ok else None,
-            "lastText": last[2] if ok else "", "running": "ActiveState=activating" in state}
+    running = "ActiveState=activating" in state or any("ActiveState=activating" in user_systemctl("show", f"claude-hi@{a['number']}.service", "-p", "ActiveState")[1] for a in accounts)
+    # "at" is the earliest of the accounts' times (what clients from before per-account times show); "accounts" has each one's own
+    return {"at": times[0] if times else None, "accounts": accounts, "lastAt": int(last[0]) if ok else None, "lastOk": last[1] == "ok" if ok else None,
+            "lastText": last[2] if ok else "", "running": running}
+
+
+def set_hi_time(n, at):
+    """Account n's daily time, or off. Writes its timer as the login user, then has systemd pick it up."""
+    path = hi_timer(n)
+    if at == "off":
+        user_systemctl("disable", "--now", f"claude-hi-{n}.timer")
+        code, out, err = as_user(["rm", "-f", path])
+        user_systemctl("daemon-reload")
+        return code, out, err
+    code, out, err = as_user(["tee", path], timer_unit(at, n))
+    if not code:
+        user_systemctl("daemon-reload")
+        code, out, err = user_systemctl("enable", "--now", f"claude-hi-{n}.timer")
+        user_systemctl("restart", f"claude-hi-{n}.timer")   # a changed time takes effect now
+    return code, out, err
+
+
+def schedule_hi(target):
+    """"N=HH:MM" or "N=off" for one account; "HH:MM" or "off" for every account (what clients from before per-account times send)."""
+    m = re.fullmatch(r"([0-9]{1,3})=(.+)", target) if isinstance(target, str) else None
+    when = m.group(2) if m else target
+    if not (isinstance(when, str) and (when == "off" or HHMM.match(when))):
+        raise ValueError("the time must be HH:MM (24-hour) or off")
+    numbers = [a["number"] for a in hi_accounts(fresh=True)]
+    if m and int(m.group(1)) not in numbers:
+        raise ValueError("unknown account")
+    wanted = [int(m.group(1))] if m else numbers
+    legacy = timer_at(HI_TIMER)
+    if not numbers:   # cswap can't be read: the one timer for every account, as before
+        if when == "off":
+            user_systemctl("disable", "--now", "claude-hi.timer")
+            code, out, err = as_user(["rm", "-f", HI_TIMER])
+        else:
+            code, out, err = as_user(["tee", HI_TIMER], timer_unit(when))
+            if not code:
+                user_systemctl("daemon-reload")
+                code, out, err = user_systemctl("enable", "--now", "claude-hi.timer")
+                user_systemctl("restart", "claude-hi.timer")
+        user_systemctl("daemon-reload")
+        return code, out, err
+    if legacy:   # the earlier timer covers every account: give each of the others its time, then retire it
+        for n in numbers:
+            if n not in wanted and timer_at(hi_timer(n)) is None:
+                set_hi_time(n, legacy)
+        user_systemctl("disable", "--now", "claude-hi.timer")
+        as_user(["rm", "-f", HI_TIMER])
+    result = (0, "", "")
+    for n in wanted:
+        r = set_hi_time(n, when)
+        result = r if r[0] else result
+    return result
 
 
 def sessions():
@@ -324,19 +417,8 @@ def handle(action, target=None, runner=run):
         code, out, err = user_systemctl(action.split(".")[1], f"claude-rc@{target}")
     elif action == "claude.hi":   # the user service runs claude-hi as the login user; this only starts it
         code, out, err = user_systemctl("start", "--no-block", "claude-hi.service")
-    elif action == "claude.schedule":   # "HH:MM" every day, or "off"
-        if target == "off":
-            user_systemctl("disable", "--now", "claude-hi.timer")
-            code, out, err = as_user(["rm", "-f", HI_TIMER])
-            user_systemctl("daemon-reload")
-        elif isinstance(target, str) and HHMM.match(target):
-            code, out, err = as_user(["tee", HI_TIMER], timer_unit(target))
-            if not code:
-                user_systemctl("daemon-reload")
-                code, out, err = user_systemctl("enable", "--now", "claude-hi.timer")
-                user_systemctl("restart", "claude-hi.timer")   # a changed time takes effect now
-        else:
-            raise ValueError("the time must be HH:MM (24-hour) or off")
+    elif action == "claude.schedule":   # "N=HH:MM" or "N=off" for one account; "HH:MM" or "off" for all of them
+        code, out, err = schedule_hi(target)
     elif action == "backup.run":
         code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
     elif action == "pi.reboot":   # queued, so the answer gets back before the network goes

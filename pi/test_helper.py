@@ -194,46 +194,125 @@ class Cache(unittest.TestCase):
 
 
 class ClaudeHi(unittest.TestCase):
+    ACCOUNTS = [{"number": 1, "label": "one@example.test"}, {"number": 2, "label": "two@example.test"}]
+
     def setUp(self):
         self.calls = []
-        self.user = mock.patch.object(helper, "user_systemctl", lambda *a: (self.calls.append(("systemctl",) + a), (0, "", ""))[1])
-        self.asuser = mock.patch.object(helper, "as_user", lambda cmd, content=None: (self.calls.append(("as_user", tuple(cmd), content)), (0, "", ""))[1])
-        self.user.start(); self.asuser.start()
+        self.tmp = tempfile.TemporaryDirectory()
+        d = self.tmp.name
+        self.patches = [
+            mock.patch.object(helper, "user_systemctl", lambda *a: (self.calls.append(("systemctl",) + a), (0, "", ""))[1]),
+            mock.patch.object(helper, "as_user", lambda cmd, content=None: (self.calls.append(("as_user", tuple(cmd), content)), (0, "", ""))[1]),
+            mock.patch.object(helper, "hi_accounts", lambda fresh=False: self.ACCOUNTS),
+            mock.patch.object(helper, "HI_DIR", d),
+            mock.patch.object(helper, "HI_TIMER", os.path.join(d, "claude-hi.timer")),
+            mock.patch.object(helper, "HI_STATE", os.path.join(d, "last")),
+        ]
+        for p in self.patches:
+            p.start()
 
     def tearDown(self):
-        self.user.stop(); self.asuser.stop()
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def wrote(self):
+        return {c[1][1]: c[2] for c in self.calls if c[0] == "as_user" and c[1][0] == "tee"}
 
     def test_send_now_only_starts_the_user_service(self):
         helper.handle("claude.hi")
         self.assertEqual(self.calls, [("systemctl", "start", "--no-block", "claude-hi.service")])
 
-    def test_a_daily_time_writes_the_timer_as_the_user_and_enables_it(self):
-        helper.handle("claude.schedule", "07:30")
-        wrote = self.calls[0]
-        self.assertEqual(wrote[:2], ("as_user", ("tee", helper.HI_TIMER)))
-        self.assertIn("OnCalendar=*-*-* 07:30:00", wrote[2])
-        self.assertIn(("systemctl", "enable", "--now", "claude-hi.timer"), self.calls)
+    def test_one_account_gets_its_own_timer_and_the_other_is_left_alone(self):
+        helper.handle("claude.schedule", "1=08:00")
+        wrote = self.wrote()
+        self.assertEqual(list(wrote), [helper.hi_timer(1)])
+        self.assertIn("OnCalendar=*-*-* 08:00:00", wrote[helper.hi_timer(1)])
+        self.assertIn("Unit=claude-hi@1.service", wrote[helper.hi_timer(1)])
+        self.assertIn(("systemctl", "enable", "--now", "claude-hi-1.timer"), self.calls)
+        self.assertNotIn("claude-hi-2.timer", " ".join(str(c) for c in self.calls))
 
-    def test_off_removes_the_timer(self):
-        helper.handle("claude.schedule", "off")
+    def test_each_account_has_its_own_time(self):
+        helper.handle("claude.schedule", "1=08:00")
+        helper.handle("claude.schedule", "2=09:30")
+        wrote = self.wrote()
+        self.assertIn("OnCalendar=*-*-* 08:00:00", wrote[helper.hi_timer(1)])
+        self.assertIn("OnCalendar=*-*-* 09:30:00", wrote[helper.hi_timer(2)])
+        self.assertIn("Unit=claude-hi@2.service", wrote[helper.hi_timer(2)])
+
+    def test_off_for_one_account_removes_only_its_timer(self):
+        helper.handle("claude.schedule", "2=off")
+        self.assertIn(("systemctl", "disable", "--now", "claude-hi-2.timer"), self.calls)
+        self.assertIn(("as_user", ("rm", "-f", helper.hi_timer(2)), None), self.calls)
+        self.assertNotIn("claude-hi-1.timer", " ".join(str(c) for c in self.calls))
+
+    def test_a_plain_time_still_sets_every_account(self):   # clients from before per-account times send this
+        helper.handle("claude.schedule", "07:30")
+        wrote = self.wrote()
+        self.assertEqual(sorted(wrote), [helper.hi_timer(1), helper.hi_timer(2)])
+        self.assertTrue(all("OnCalendar=*-*-* 07:30:00" in t for t in wrote.values()))
+
+    def test_the_earlier_single_timer_is_handed_down_and_retired(self):
+        open(helper.HI_TIMER, "w").write(helper.timer_unit("07:00"))
+        helper.handle("claude.schedule", "2=09:30")
+        wrote = self.wrote()
+        self.assertIn("OnCalendar=*-*-* 07:00:00", wrote[helper.hi_timer(1)])   # account 1 keeps the time it had
+        self.assertIn("OnCalendar=*-*-* 09:30:00", wrote[helper.hi_timer(2)])
         self.assertIn(("systemctl", "disable", "--now", "claude-hi.timer"), self.calls)
         self.assertIn(("as_user", ("rm", "-f", helper.HI_TIMER), None), self.calls)
 
-    def test_only_real_times(self):
-        for bad in ("24:00", "7:30", "07:60", "07:30;rm", "", None, ["07:30"]):
-            with self.assertRaises(ValueError):
+    def test_only_real_times_and_real_accounts(self):
+        for bad in ("24:00", "7:30", "07:60", "07:30;rm", "", None, ["07:30"], "1=24:00", "1=7:30", "x=08:00", "1=", "9=08:00", "1=08:00;rm"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
                 helper.handle("claude.schedule", bad)
         self.assertEqual(self.calls, [])
 
-    def test_status_reads_the_timer_and_the_last_run(self):
-        with tempfile.TemporaryDirectory() as d:
-            timer, last = os.path.join(d, "t"), os.path.join(d, "l")
-            open(timer, "w").write(helper.timer_unit("08:05"))
-            open(last, "w").write("1800000000 ok 2/2\n")
-            with mock.patch.object(helper, "HI_TIMER", timer), mock.patch.object(helper, "HI_STATE", last):
-                self.assertEqual(helper.claude_hi(), {"at": "08:05", "lastAt": 1800000000, "lastOk": True, "lastText": "2/2", "running": False})
-                open(last, "w").write("root:x:0:0 junk here\n")   # anything else in that file is ignored
-                self.assertEqual(helper.claude_hi()["lastAt"], None)
+    def test_status_gives_each_account_its_time_and_last_run(self):
+        d = self.tmp.name
+        open(helper.hi_timer(1), "w").write(helper.timer_unit("08:00", 1))
+        open(helper.hi_timer(2), "w").write(helper.timer_unit("09:30", 2))
+        open(helper.HI_STATE, "w").write("1800000000 ok 2/2\n")
+        open(helper.HI_STATE + ".1", "w").write("1800000000 ok\n")
+        open(helper.HI_STATE + ".2", "w").write("root:x:0:0 junk here\n")   # anything else in those files is ignored
+        got = helper.claude_hi()
+        self.assertEqual(got["at"], "08:00")
+        self.assertEqual(got["accounts"], [
+            {"number": 1, "label": "one@example.test", "at": "08:00", "lastAt": 1800000000, "lastOk": True},
+            {"number": 2, "label": "two@example.test", "at": "09:30", "lastAt": None, "lastOk": None}])
+        self.assertEqual((got["lastAt"], got["lastOk"], got["lastText"], got["running"]), (1800000000, True, "2/2", False))
+        open(helper.HI_STATE, "w").write("root:x:0:0 junk here\n")
+        self.assertEqual(helper.claude_hi()["lastAt"], None)
+
+    def test_an_account_without_a_timer_follows_the_earlier_single_one(self):
+        open(helper.HI_TIMER, "w").write(helper.timer_unit("07:00"))
+        self.assertEqual([a["at"] for a in helper.claude_hi()["accounts"]], ["07:00", "07:00"])
+
+    def test_no_timer_means_off(self):
+        got = helper.claude_hi()
+        self.assertEqual((got["at"], [a["at"] for a in got["accounts"]]), (None, [None, None]))
+
+
+class HiAccounts(unittest.TestCase):
+    def tearDown(self):
+        helper._hi_accounts = (0.0, [])
+
+    def run_with(self, out, code=0, fresh=True):
+        helper._hi_accounts = (0.0, [])
+        with mock.patch.object(helper, "as_user", lambda cmd, content=None: (code, out, "")):
+            return helper.hi_accounts(fresh)
+
+    def test_reads_numbers_and_labels(self):
+        got = self.run_with('{"accounts": [{"number": 1, "email": "a@x.test"}, {"number": 2}]}')
+        self.assertEqual(got, [{"number": 1, "label": "a@x.test"}, {"number": 2, "label": "Account 2"}])
+
+    def test_a_notice_before_the_json_is_skipped(self):
+        got = self.run_with('A newer version is available\n{"accounts": [{"number": 3, "email": "c@x.test"}]}')
+        self.assertEqual([a["number"] for a in got], [3])
+
+    def test_when_cswap_cannot_be_read_the_last_list_stays(self):
+        self.run_with('{"accounts": [{"number": 1}]}')
+        with mock.patch.object(helper, "as_user", lambda cmd, content=None: (1, "", "boom")):
+            self.assertEqual([a["number"] for a in helper.hi_accounts(True)], [1])
 
 
 class Readings(unittest.TestCase):

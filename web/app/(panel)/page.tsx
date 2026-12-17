@@ -26,7 +26,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { ago, memory, size, when, type App } from "@/lib/homelab";
+import { ago, hiTimes, memory, size, when, type App } from "@/lib/homelab";
 import { uptime } from "@/lib/widget";
 import { CRITICAL, hostOf, loadPct, rate } from "@/lib/format";
 import { groupPortals } from "@/lib/portals";
@@ -217,7 +217,7 @@ function Home() {
               </button>
             }
           >
-            <Ticker value={sending ? "Saying hi" : hi.at ? `Every day ${hi.at}` : "Off"} className="value" />
+            <Ticker value={sending ? "Saying hi" : hiTimes(hi)} className="value" />
             <p className={`caption mt-auto ${hi.lastAt && !hi.lastOk ? "text-bad" : ""}`} title={hi.lastAt ? when(hi.lastAt) : undefined}>
               {hi.lastAt ? `Last run ${ago(hi.lastAt)}: ${hi.lastText.replace("/", " of ")} accounts said hi` : "Hasn't run yet"}. Starts each account's 5-hour window.
             </p>

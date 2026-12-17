@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, memory, size, type App, type Snapshot } from "./homelab";
+import { ago, hiTimes, memory, size, type App, type ClaudeHi, type Snapshot } from "./homelab";
 
 const app = (id: string, memMb: number, running = true): App => ({ id, name: id, state: running ? "running" : "stopped", running, memMb, port: null, protected: false });
 const snap: Snapshot = {
@@ -38,5 +38,22 @@ describe("memory", () => {
   it("formats sizes", () => {
     expect(size(880)).toBe("880 MB");
     expect(size(1727)).toBe("1.7 GB");
+  });
+});
+
+describe("hiTimes", () => {
+  const base: ClaudeHi = { at: null, lastAt: null, lastOk: null, lastText: "", running: false };
+  const acct = (number: number, at: string | null) => ({ number, label: `a${number}@example.test`, at, lastAt: null, lastOk: null });
+
+  it("says off when no account has a time", () => {
+    expect(hiTimes(base)).toBe("Off");
+    expect(hiTimes({ ...base, accounts: [acct(1, null), acct(2, null)] })).toBe("Off");
+  });
+  it("names one shared time once, and different times in order", () => {
+    expect(hiTimes({ ...base, at: "08:00", accounts: [acct(1, "08:00"), acct(2, "08:00")] })).toBe("Every day 08:00");
+    expect(hiTimes({ ...base, at: "08:00", accounts: [acct(2, "09:30"), acct(1, "08:00")] })).toBe("Every day 08:00 and 09:30");
+  });
+  it("still reads the single time of a helper from before per-account times", () => {
+    expect(hiTimes({ ...base, at: "07:00" })).toBe("Every day 07:00");
   });
 });

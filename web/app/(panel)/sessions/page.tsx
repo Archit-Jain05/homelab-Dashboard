@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Clock, LoaderCircle, Send } from "lucide-react";
-import { ago, claude, memory, size, when, type ClaudeHi } from "@/lib/homelab";
+import { ago, claude, memory, size, when, type ClaudeHi, type HiAccount } from "@/lib/homelab";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
 import { LiveRow, ProjectRow } from "@/components/panel/Sessions";
@@ -67,50 +67,111 @@ function Sessions() {
   );
 }
 
-/** Says hi from every Claude account (cswap on the Pi) so each one's 5-hour window starts: now, or every day at a set time. */
+/** Says hi from each Claude account (cswap on the Pi) so its 5-hour window starts: now, or every day at that account's own time. */
 function HiSender({ hi }: { hi: ClaudeHi }) {
   const { busy, act } = useHomelab();
-  const [time, setTime] = useState(hi.at ?? "08:00");
-  useEffect(() => {
-    if (hi.at) setTime(hi.at); // follow a time changed elsewhere (the phone app)
-  }, [hi.at]);
   const sending = hi.running || busy === "claude.hi ";
   const [said, of] = hi.lastText.split("/");
   const last = hi.lastAt
     ? `Last run ${ago(hi.lastAt)}: ${hi.lastOk ? (of === "1" ? "the account said hi" : of === "2" ? "both accounts said hi" : `all ${of} accounts said hi`) : `${said} of ${of} accounts said hi; check the logins with cswap list`}.`
     : "It hasn't run yet.";
+  const accounts = hi.accounts ?? [];
 
   return (
     <section aria-label="Daily Claude hi" className="tile gap-3">
       <div>
         <h2 className="text-[15px] font-semibold">Daily Claude hi</h2>
-        <p className="mt-1 text-muted">Says a short hi from every Claude account on the Pi, so each account&apos;s 5-hour window starts counting.</p>
+        <p className="mt-1 text-muted">Says a short hi from each Claude account on the Pi, so each account&apos;s 5-hour window starts counting. Every account has its own time.</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div>
         <button type="button" onClick={() => act("claude.hi")} disabled={sending || !!busy} className="btn btn-solid">
           {sending ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : <Send size={14} strokeWidth={2} aria-hidden />}
           {sending ? "Saying hi" : "Send hi now"}
         </button>
+      </div>
+      {accounts.length ? (
+        <ul className="rows">
+          {accounts.map((a) => (
+            <HiAccountRow key={a.number} a={a} />
+          ))}
+        </ul>
+      ) : (
+        <HiAllAccounts hi={hi} />
+      )}
+      <p className="text-xs text-muted" role="status" title={hi.lastAt ? when(hi.lastAt) : undefined}>
+        {hi.at ? "Times are the Pi's." : "Off: no daily time."} {last}
+      </p>
+    </section>
+  );
+}
+
+/** One account: its name, its daily time, and when it last said hi. */
+function HiAccountRow({ a }: { a: HiAccount }) {
+  const { busy, act } = useHomelab();
+  const [time, setTime] = useState(a.at ?? "08:00");
+  useEffect(() => {
+    if (a.at) setTime(a.at); // follow a time changed elsewhere (the phone app)
+  }, [a.at]);
+  const valid = /^\d\d:\d\d$/.test(time);
+  return (
+    <li className="grid gap-2 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <p className="font-medium">
+          Account {a.number} <span className="font-normal text-muted">{a.label}</span>
+        </p>
+        {a.lastAt && (
+          <p className={`text-xs ${a.lastOk ? "text-muted" : "text-bad"}`} title={when(a.lastAt)}>
+            {a.lastOk ? "Said hi" : "Failed"} {ago(a.lastAt)}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <label className="field">
           <Clock size={14} strokeWidth={1.8} aria-hidden />
           <span className="text-muted">Every day at</span>
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="bg-transparent font-mono text-ink" />
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label={`Time for account ${a.number}`} className="bg-transparent font-mono text-ink" />
         </label>
-        {time !== hi.at && (
-          <button type="button" onClick={() => act("claude.schedule", time)} disabled={!!busy || !/^\d\d:\d\d$/.test(time)} className="btn">
-            {busy === `claude.schedule ${time}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : null}
-            {hi.at ? "Change time" : "Turn on"}
+        {time !== a.at && (
+          <button type="button" onClick={() => act("claude.schedule", `${a.number}=${time}`)} disabled={!!busy || !valid} className="btn">
+            {busy === `claude.schedule ${a.number}=${time}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : null}
+            {a.at ? "Change time" : "Turn on"}
           </button>
         )}
-        {hi.at && (
-          <button type="button" onClick={() => act("claude.schedule", "off")} disabled={!!busy} className="btn">
+        {a.at && (
+          <button type="button" onClick={() => act("claude.schedule", `${a.number}=off`)} disabled={!!busy} className="btn">
             Turn off
           </button>
         )}
       </div>
-      <p className="text-xs text-muted" role="status" title={hi.lastAt ? when(hi.lastAt) : undefined}>
-        {hi.at ? `On: every day at ${hi.at} (the Pi's time).` : "Off: no daily time."} {last}
-      </p>
-    </section>
+    </li>
+  );
+}
+
+/** One time for every account: what a helper from before per-account times offers. */
+function HiAllAccounts({ hi }: { hi: ClaudeHi }) {
+  const { busy, act } = useHomelab();
+  const [time, setTime] = useState(hi.at ?? "08:00");
+  useEffect(() => {
+    if (hi.at) setTime(hi.at);
+  }, [hi.at]);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="field">
+        <Clock size={14} strokeWidth={1.8} aria-hidden />
+        <span className="text-muted">Every day at</span>
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="bg-transparent font-mono text-ink" />
+      </label>
+      {time !== hi.at && (
+        <button type="button" onClick={() => act("claude.schedule", time)} disabled={!!busy || !/^\d\d:\d\d$/.test(time)} className="btn">
+          {busy === `claude.schedule ${time}` ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : null}
+          {hi.at ? "Change time" : "Turn on"}
+        </button>
+      )}
+      {hi.at && (
+        <button type="button" onClick={() => act("claude.schedule", "off")} disabled={!!busy} className="btn">
+          Turn off
+        </button>
+      )}
+    </div>
   );
 }
