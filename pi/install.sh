@@ -106,6 +106,9 @@ Description=Say hi from Claude account %i (cswap), starting its 5-hour window
 
 [Service]
 Type=oneshot
+# The Pi has no battery clock: it boots with a stale date and, when the network sets the real time, systemd sees every daily
+# time as passed and fires the timers at once. Skip (not fail) a run in the first 10 minutes after boot. "Send hi now" is unaffected.
+ExecCondition=/bin/sh -c 'test "$$(cut -d. -f1 /proc/uptime)" -ge 600'
 ExecStart=/usr/local/bin/claude-hi %i
 TimeoutStartSec=30min
 U
