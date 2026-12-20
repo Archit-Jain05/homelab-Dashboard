@@ -248,6 +248,100 @@ void main() {
     expect((actions.single as Map)['action'], 'pi.shutdown');
   });
 
+  testWidgets('fullscreen hides the header, the navigation and the system bars, and back leaves it', (tester) async {
+    final modes = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method.startsWith('SystemChrome.setEnabledSystemUI')) modes.add(c.method.endsWith('Mode') ? c.arguments : 'bars');
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(snapshot()), onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Fullscreen'));
+    await tester.pumpAndSettle();
+    expect(modes.last, 'SystemUiMode.immersiveSticky');
+    expect(find.byTooltip('Account and server'), findsNothing);
+    expect(find.text('Sessions'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(modes.last, 'bars');
+    expect(find.byTooltip('Account and server'), findsOneWidget);
+    expect(find.byTooltip('Leave fullscreen'), findsNothing);
+  });
+
+  testWidgets('the terminal: the password once, then the fingerprint, and the password again when the Pi forgot it', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final posts = <String>[];
+    final device = <String>[];
+    var known = true, enrolled = true;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/key'), (c) async {
+      device.add(c.method);
+      return switch (c.method) { 'able' => enrolled, 'make' => 'SPKI', 'sign' => 'signed ${c.arguments}', _ => null };
+    });
+    final ask = askOwner;
+    askOwner = () async => null;
+    addTearDown(() {
+      askOwner = ask;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/key'), null);
+    });
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      final path = r.url.path.replaceFirst('/api/shell/', '');
+      if (path case 'unlock' || 'key') posts.add('$path ${r.body}');
+      return switch (path) {
+        'challenge' => http.Response('{"challenge":"c1"}', 200),
+        'key' => http.Response('{"id":"k1"}', 200),
+        'unlock' => r.body.contains('signature') && !known ? http.Response('{"error":"not accepted"}', 403) : http.Response('{"token":"${'u' * 40}"}', 200),
+        _ => http.Response('{"error":"The shell has ended","tabs":[]}', path == 'term' && r.method == 'GET' ? 200 : 410),
+      };
+    }));
+    final s = ShellSession(api);
+    await tester.runAsync(() => s.open('pw', remember: true));
+    expect(s.fingerprint, isTrue);
+    expect(posts, ['unlock {"password":"pw"}', 'key {"kind":"android","spki":"SPKI"}']);
+
+    final later = ShellSession(api); // the app was closed and opened again
+    await tester.runAsync(later.lookForKey);
+    await tester.runAsync(later.openWithFingerprint);
+    expect(later.locked, isFalse);
+    expect(posts.last, 'unlock {"key":"k1","challenge":"c1","signature":"signed c1"}');
+
+    enrolled = false; // no reader, or no finger enrolled: never mentioned, even if it was used before
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: TerminalPane(session: ShellSession(api)))));
+    await tester.pumpAndSettle();
+    expect(find.text('Unlock'), findsOneWidget);
+    expect(find.textContaining('fingerprint'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    enrolled = true;
+
+    known = false; // a new dashboard password ended every key
+    final after = ShellSession(api);
+    await tester.runAsync(after.lookForKey);
+    await tester.runAsync(after.openWithFingerprint);
+    expect((after.locked, after.fingerprint, device.last), (true, false, 'drop'));
+  });
+
+  testWidgets('the fan shows what it does, and can be set', (tester) async {
+    final actions = <Object?>[];
+    var mode = 'auto';
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      if (r.url.path == '/api/action') {
+        actions.add(jsonDecode(r.body));
+        mode = 'on';
+      }
+      return http.Response.bytes(utf8.encode(jsonEncode(r.url.path == '/api/snapshot' ? {...snapshot(), 'fan': {'on': mode == 'on', 'mode': mode, 'high': 65, 'low': 40}} : {})), 200);
+    }));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('On at 65 °C, off at 40 °C'), 200, scrollable: find.byType(Scrollable).first);
+    final button = find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('On'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(actions, [{'action': 'fan.set', 'target': 'on'}]);
+    expect(find.text('Kept on until you change it'), findsOneWidget);
+  });
+
   testWidgets('starting a session sends the action', (tester) async {
     final actions = <Object?>[];
     final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {

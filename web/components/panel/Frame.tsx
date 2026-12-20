@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Bot, Box, Folder, LayoutGrid, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Bell, Bot, Box, Folder, LayoutGrid, Maximize, Minimize, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { claude } from "@/lib/homelab";
 import { useHomelab } from "./Data";
 import { NoticeBell, NoticeDrawer, useNotices } from "./Notifications";
@@ -23,6 +23,7 @@ export default function Frame({ children }: { children: ReactNode }) {
   const [mark, setMark] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const notes = useNotices();
   const account = useAccount();
+  const [full, setFull] = useFullscreen();
 
   const down = data ? data.apps.filter((a) => a.state !== "running").length : 0;
   const attention = data ? data.alerts.filter((a) => a.attention).length : 0;
@@ -58,8 +59,14 @@ export default function Frame({ children }: { children: ReactNode }) {
     </span>
   );
 
+  const fullButton = (
+    <button type="button" onClick={() => setFull(true)} className="btn btn-icon !border-transparent !bg-transparent" aria-label="Fullscreen" title="Fullscreen">
+      <Maximize size={18} strokeWidth={1.8} aria-hidden />
+    </button>
+  );
+
   return (
-    <div className="frame">
+    <div className="frame" data-full={full || undefined}>
       <a href="#main" className="skip">
         Skip to content
       </a>
@@ -68,6 +75,7 @@ export default function Frame({ children }: { children: ReactNode }) {
         <Server size={18} strokeWidth={1.7} className="text-accent" aria-hidden />
         <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{path === "/" ? "homelab" : title}</h1>
         {light}
+        {fullButton}
         <NoticeBell n={notes} />
         <AccountButton a={account} />
       </header>
@@ -100,6 +108,7 @@ export default function Frame({ children }: { children: ReactNode }) {
         {/* tablets and wider (phones held upright have all of this in the top bar) */}
         <div className="mainbar">
           <h1 className="page-title min-w-0 flex-1 truncate">{title}</h1>
+          {fullButton}
           <NoticeBell n={notes} />
           <AccountButton a={account} />
         </div>
@@ -113,10 +122,35 @@ export default function Frame({ children }: { children: ReactNode }) {
         )}
         {children}
       </main>
+      {full && (
+        <button type="button" onClick={() => setFull(false)} className={`btn btn-icon full-exit ${active === "/terminal" ? "is-high" : ""}`} aria-label="Leave fullscreen" title="Leave fullscreen">
+          <Minimize size={18} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
       <NoticeDrawer n={notes} />
       <AccountDrawer a={account} />
     </div>
   );
+}
+
+/** Fullscreen: the browser's own bars and the dashboard's go away. Where a browser can't (iPhones), ours still do. */
+function useFullscreen(): [boolean, (on: boolean) => void] {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const left = () => document.fullscreenElement || setFull(false); // Esc, F11 or the system
+    document.addEventListener("fullscreenchange", left);
+    return () => document.removeEventListener("fullscreenchange", left);
+  }, []);
+  return [
+    full,
+    (on) => {
+      setFull(on);
+      if (!on) return void (document.fullscreenElement && document.exitFullscreen().catch(() => {}));
+      // Esc belongs to the terminal (vim): where the browser allows it, holding Esc leaves instead of pressing it
+      const keys = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard;
+      document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).then(() => keys?.lock?.(["Escape"])).catch(() => {});
+    },
+  ];
 }
 
 /** Shows the page once the first reading is in; until then a quiet outline of tiles, or why there is nothing. */

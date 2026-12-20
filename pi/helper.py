@@ -307,6 +307,40 @@ def heal(path="/var/lib/pi-heal/last.txt"):
     return {"at": int(os.path.getmtime(path)), "summary": lines[1][:100], "actions": pick("ACTION"), "problems": pick("PROBLEM")}
 
 
+# ---- The fan: ~/scripts/fan/temp_fan_control.py (temp-control.service) owns the relay and the safety limits. It says what it
+# does in FAN_STATE, and obeys "<auto|on|off> <number>" in FAN_COMMAND, which is in memory: after a restart it is auto again.
+FAN_STATE, FAN_COMMAND = "/dev/shm/homelab-fan.json", "/run/homelab-fan/mode"
+
+
+def fan(now=None):
+    """{"on", "mode", "high", "low"}, or None when there is no fan service (or it stopped saying anything)."""
+    try:
+        if (now or time.time()) - os.stat(FAN_STATE).st_mtime > 30:
+            return None
+        d = json.loads(read(FAN_STATE)[:1000])
+        return {"on": d["on"] is True, "mode": d["mode"] if d["mode"] in ("on", "off") else "auto", "high": round(float(d["high"])), "low": round(float(d["low"])), "command": str(d["command"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def set_fan(mode, wait=4.0):
+    if mode not in ("auto", "on", "off"):
+        raise ValueError("the fan can be auto, on or off")
+    if not fan():
+        raise RuntimeError("The fan service is not running on the Pi")
+    command = f"{mode} {time.time_ns()}"
+    os.makedirs(os.path.dirname(FAN_COMMAND), mode=0o755, exist_ok=True)
+    with open(FAN_COMMAND + ".tmp", "w") as f:
+        f.write(command)
+    os.chmod(FAN_COMMAND + ".tmp", 0o644)
+    os.replace(FAN_COMMAND + ".tmp", FAN_COMMAND)
+    until = time.monotonic() + wait
+    while (fan() or {}).get("command") != command:
+        if time.monotonic() > until:
+            raise RuntimeError("The fan did not answer")
+        time.sleep(0.1)
+
+
 def temperature():
     return int(read("/sys/class/thermal/thermal_zone0/temp", "0") or 0) // 1000
 
@@ -375,7 +409,7 @@ def snapshot():
     uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
     return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
             "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "liveSessions": live, "alerts": alerts(), "claudeHi": claude_hi(),
-            "issues": watch_issues(), "heal": heal(), "bootId": read("/proc/sys/kernel/random/boot_id").strip(), "freeMb": r["freeMb"],
+            "fan": fan(), "issues": watch_issues(), "heal": heal(), "bootId": read("/proc/sys/kernel/random/boot_id").strip(), "freeMb": r["freeMb"],
             "host": host(), "services": services(), "net": {"rxBps": r["rxBps"], "txBps": r["txBps"]},
             "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend],
                        "load": [t.get("load", 0) for t in trend], "rx": [t.get("rxBps", 0) for t in trend], "tx": [t.get("txBps", 0) for t in trend]}}
@@ -444,6 +478,9 @@ def handle(action, target=None, runner=run):
         code, out, err = schedule_hi(target)
     elif action == "backup.run":
         code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
+    elif action == "fan.set":
+        set_fan(target)
+        code, out, err = 0, "", ""
     elif action == "pi.reboot":   # queued, so the answer gets back before the network goes
         code, out, err = runner(["systemctl", "--no-block", "reboot"], 30)
     elif action == "pi.shutdown":   # queued too. Nothing here can switch the Pi back on: its power has to be unplugged and plugged in

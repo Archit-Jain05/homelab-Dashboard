@@ -22,6 +22,7 @@ const data = {
     { id: "266031", name: "Homelab scripts", where: "~", project: null, busy: true, startedAt: now - 3700, memMb: 214, managed: false },
     { id: "4121", name: "Fix the featured blog card", where: "developer-profile", project: "developer-profile", busy: false, startedAt: now - 9 * 3600, memMb: 120, managed: true },
   ],
+  fan: { on: false, mode: "auto", high: 65, low: 40 },
   alerts: [
     { text: "Disk trend: disk usb reset", at: now - 7200, attention: true },
     { text: "App heal: nextcloud recovered", at: now - 3 * 3600, attention: false },
@@ -44,6 +45,7 @@ net
       const s = data.sessions.find((x) => x.name === target);
       if (action.startsWith("app.") && a && verb !== "logs") Object.assign(a, { state: verb === "stop" ? "stopped" : "running", running: verb !== "stop", memMb: verb === "stop" ? 0 : 100 });
       if (action.startsWith("session.") && s) Object.assign(s, { running: verb === "start", memMb: verb === "start" ? 150 : 0 });
+      if (action === "fan.set") Object.assign(data.fan, { mode: target, on: target === "on" });
       if (action === "backup.run") data.backup.at = Math.floor(Date.now() / 1000);
       if (action === "claude.hi") Object.assign(data.claudeHi, { lastAt: Math.floor(Date.now() / 1000), lastOk: true, lastText: "2/2" });
       if (action === "claude.schedule") data.claudeHi.at = target === "off" ? null : target;

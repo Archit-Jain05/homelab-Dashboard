@@ -168,6 +168,7 @@ class Snapshot {
         txTrend = _numbers(j['trends']['tx']),
         claudeHi = j['claudeHi'] == null ? null : ClaudeHi.fromJson(j['claudeHi']),
         host = j['host'] == null ? null : Host.fromJson(j['host']),
+        fan = j['fan'] == null ? null : Fan.fromJson(j['fan']),
         services = [for (final s in (j['services'] as List?) ?? const []) Service.fromJson(s)],
         net = j['net'] == null ? null : (rx: (j['net']['rxBps'] as num).toInt(), tx: (j['net']['txBps'] as num).toInt()),
         portals = [for (final p in (j['portals'] as List?) ?? const []) Portal.fromJson(p)];
@@ -184,6 +185,7 @@ class Snapshot {
   final ClaudeHi? claudeHi;
   final Host? host;
   final List<Service> services;
+  final Fan? fan; // null: no fan service, or an older helper
   final ({int rx, int tx})? net; // bytes a second, now
   final List<Portal> portals;
 
@@ -357,6 +359,15 @@ class Api {
   Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));
   Future<Map<String, dynamic>> action(String action, [String? target]) =>
       _call('/api/action', body: {'action': action, 'target': ?target}, timeout: const Duration(minutes: 6));
+}
+
+/// The Pi's fan (web/lib/homelab.ts Fan). A fan held off still comes on at [high].
+class Fan {
+  Fan.fromJson(Map<String, dynamic> j) : on = j['on'] == true, mode = j['mode'] as String, high = j['high'] as int, low = j['low'] as int;
+  final bool on;
+  final String mode; // auto, on or off
+  final int high, low;
+  String get note => switch (mode) { 'on' => 'Kept on until you change it', 'off' => 'Kept off, but comes on at $high °C', _ => 'On at $high °C, off at $low °C' };
 }
 
 /// What the Pi's notification service offers (web/lib/homelab.ts NotifyInfo). ready: the outside watcher answers.

@@ -19,6 +19,8 @@ class Base(unittest.TestCase):
         self.set_password("test-only-password")
         userd.tokens.clear()
         userd.fails.clear()
+        userd.challenges.clear()
+        userd.KEYS_FILE = os.path.join(root, "config", "keys.json")
 
     def set_password(self, pw):
         salt = os.urandom(16)
@@ -62,6 +64,79 @@ class Lock(Base):
         for token in ("", None, "guess"):
             with self.assertRaises(userd.Refused):
                 userd.check(token)
+
+
+class Fingerprint(Base):
+    """What a phone (android) and a browser (web, WebAuthn) send, made here with real keys."""
+
+    def setUp(self):
+        super().setUp()
+        from cryptography.hazmat.primitives.asymmetric import ec
+        self.private = ec.generate_private_key(ec.SECP256R1())
+
+    def spki(self, private=None):
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        return base64.b64encode((private or self.private).public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode()
+
+    def sign(self, data, private=None):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+        private = private or self.private
+        how = (padding.PKCS1v15(), hashes.SHA256()) if isinstance(private, rsa.RSAPrivateKey) else (ec.ECDSA(hashes.SHA256()),)
+        return base64.b64encode(private.sign(data, *how)).decode()
+
+    def phone(self, ident, asked=None, text=None):
+        asked = asked or userd.challenge()
+        return {"key": ident, "challenge": asked, "signature": self.sign(text or b"homelab-unlock:" + asked.encode())}
+
+    def browser(self, ident, private=None, rp="lab.test", origin="https://lab.test", flags=5, kind="webauthn.get"):
+        asked = userd.challenge()
+        client = json.dumps({"type": kind, "challenge": asked, "origin": origin}).encode()
+        auth = hashlib.sha256(rp.encode()).digest() + bytes([flags]) + bytes(4)
+        return {"key": ident, "challenge": asked, "clientData": base64.b64encode(client).decode(), "authData": base64.b64encode(auth).decode(),
+                "signature": self.sign(auth + hashlib.sha256(client).digest(), private)}
+
+    def refuse(self, data, **kw):
+        with self.assertRaises(userd.Refused):
+            userd.unlock_with_key(data, **kw)
+
+    def test_a_phone_unlocks_once_per_challenge(self):
+        ident = userd.add_key({"kind": "android", "spki": self.spki()})
+        self.assertEqual(os.stat(userd.KEYS_FILE).st_mode & 0o777, 0o600)
+        data = self.phone(ident)
+        userd.check(userd.unlock_with_key(data))
+        self.refuse(data)                                       # replayed
+        self.refuse(self.phone(ident, asked="made-up"))
+        self.refuse(self.phone("other"))
+        self.refuse(self.phone(ident, text=b"something else"))
+        self.refuse(self.phone(ident), now=time.time() + userd.CHALLENGE_S + 5)
+
+    def test_a_new_password_ends_every_key(self):
+        ident = userd.add_key({"kind": "android", "spki": self.spki()})
+        self.set_password("another-password")
+        self.refuse(self.phone(ident))
+
+    def test_a_browser_must_be_on_the_same_site_and_have_checked_the_person(self):
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        ident = userd.add_key({"kind": "web", "rp": "lab.test", "spki": self.spki()})
+        userd.check(userd.unlock_with_key(self.browser(ident)))
+        for wrong in ({"origin": "https://evil.test"}, {"rp": "evil.test"}, {"flags": 1}, {"kind": "webauthn.create"}):
+            self.refuse(self.browser(ident, **wrong))
+        self.refuse(self.phone(ident))                          # a web key cannot be used the phone's simpler way
+        hello = rsa.generate_private_key(65537, 2048)           # Windows Hello may use RSA
+        ident = userd.add_key({"kind": "web", "rp": "lab.test", "spki": self.spki(hello)})
+        userd.check(userd.unlock_with_key(self.browser(ident, hello)))
+
+    def test_only_sound_keys_are_kept_and_not_too_many(self):
+        from cryptography.hazmat.primitives.asymmetric import ec, rsa
+        for bad in (self.spki(rsa.generate_private_key(65537, 1024)), self.spki(ec.generate_private_key(ec.SECP384R1())), "AAAA"):
+            with self.assertRaises((userd.Refused, ValueError)):
+                userd.add_key({"kind": "android", "spki": bad})
+        first = userd.add_key({"kind": "android", "spki": self.spki()})
+        for _ in range(userd.MAX_KEYS):
+            userd.add_key({"kind": "android", "spki": self.spki()})
+        self.assertEqual(len(userd.load_keys()), userd.MAX_KEYS)
+        self.refuse(self.phone(first))
 
 
 class Files(Base):
@@ -132,7 +207,7 @@ class OverTheSocket(Base):
         return res.status, res.read()
 
     def test_everything_is_locked_without_a_token(self):
-        for method, path in (("GET", "/files"), ("GET", "/file?path=a"), ("PUT", "/file?name=a"), ("POST", "/term"), ("POST", "/trash")):
+        for method, path in (("GET", "/files"), ("GET", "/file?path=a"), ("PUT", "/file?name=a"), ("POST", "/term"), ("POST", "/trash"), ("POST", "/key")):
             self.assertEqual(self.call(method, path)[0], 423, path)
 
     def read_until(self, ident, token, text, seconds=10):

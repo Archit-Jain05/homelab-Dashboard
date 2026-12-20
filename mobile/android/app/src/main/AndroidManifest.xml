@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Server notifications (Push.kt). Android asks the person once. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- To ask whether a fingerprint is enrolled (DeviceKey.kt). -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
     <!-- Lets the in-app updater hand a downloaded release to Android's installer (Updater.kt). Android still asks the person to allow it once, and to confirm each install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- The dashboard is plain HTTP inside the encrypted Tailscale network. -->

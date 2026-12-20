@@ -17,6 +17,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         Updater(engine.dartExecutor.binaryMessenger, this)   // "Check for updates" (update.dart)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "homelab/key").setMethodCallHandler { call, result -> DeviceKey.onMethod(this, call, result) }
         MethodChannel(engine.dartExecutor.binaryMessenger, "homelab/push").setMethodCallHandler { call, result -> Push.onMethod(this, call, result) }
         MethodChannel(engine.dartExecutor.binaryMessenger, "homelab/widget").setMethodCallHandler { call, result ->
             when (call.method) {

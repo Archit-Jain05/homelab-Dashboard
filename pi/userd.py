@@ -2,8 +2,9 @@
 """homelab-dash user service: the web terminal and file manager.
 
 Runs as the ordinary login user (NOT root), so the kernel limits it to exactly what that user can do over SSH.
-It speaks HTTP on a unix socket that only the dashboard's web app can open. Every request except /unlock needs
-an unlock token, which this process issues only after checking the password itself: the web app alone cannot open it.
+It speaks HTTP on a unix socket that only the dashboard's web app can open. Every request except /unlock and /challenge
+needs an unlock token, which this process issues only after checking the password itself, or the signature of a device key
+(a fingerprint) that was registered while unlocked: the web app alone cannot open it.
 Standard library only.
 """
 import base64, fcntl, hashlib, hmac, http.server, json, os, re, secrets, select, shutil, signal, socketserver, struct, subprocess, termios, threading, time
@@ -17,6 +18,9 @@ ROOTS = {"home": HOME, "data": os.environ.get("DATA_ROOT", "/DATA")}
 TRASH = os.path.join(HOME, ".trash")
 IDLE = 30 * 60  # seconds without a keystroke or file action before it locks again
 MAX_TERMINALS = 6  # pages and phones attached at once; each shows one tab
+KEYS_FILE = os.path.join(HOME, ".config/homelab-dash/unlock-keys.json")
+MAX_KEYS = 20  # the oldest goes first
+CHALLENGE_S = 120  # how long a device has to sign
 POLL = 20  # seconds an output request waits for something to say
 UNSEEN = 45  # a shell nobody has asked about for this long has lost its page
 KEEP_FREE = 2 * 1024**3  # an upload may not fill the system disk
@@ -41,6 +45,7 @@ set -g allow-rename off
 
 tokens = {}  # unlock token -> [last use, password hash it was issued for]
 fails = []
+challenges = {}  # waiting to be signed -> when it was made; each works once
 terminals = {}
 guard = threading.Lock()
 
@@ -70,6 +75,97 @@ def unlock(password, now=None):
         if not hmac.compare_digest(given, base64.b64decode(auth["hash"])):
             fails.append(now)
             raise Refused("Wrong password", 403)
+        token = secrets.token_urlsafe(32)
+        tokens[token] = [now, auth["hash"]]
+        return token
+
+
+# ---- Fingerprint: a device proves itself with a key its security chip only uses after a fingerprint, face or PIN. Only the
+# public half is kept here, so this file opens nothing. A new dashboard password ends every key, like every other login.
+
+def era(auth):
+    """Which password a key belongs to, without writing the password's own hash to the home folder."""
+    return hashlib.sha256(b"unlock-keys:" + auth["hash"].encode()).hexdigest()
+
+
+def load_keys():
+    try:
+        with open(KEYS_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def add_key(data):
+    """Remember a device's public key. The caller is already unlocked."""
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+    from cryptography.hazmat.primitives.serialization import load_der_public_key
+    kind, rp = data.get("kind"), str(data.get("rp") or "")
+    if kind not in ("android", "web") or (kind == "web" and not re.fullmatch(r"[a-z0-9.-]{1,253}", rp)):
+        raise Refused("unknown kind of key")
+    public = load_der_public_key(base64.b64decode(str(data["spki"])[:2000], validate=True))
+    if not (isinstance(public, ec.EllipticCurvePublicKey) and public.curve.name == "secp256r1" or isinstance(public, rsa.RSAPublicKey) and public.key_size >= 2048):
+        raise Refused("unsupported key")
+    ident = secrets.token_urlsafe(12)
+    with guard:
+        now_era = era(load_auth())
+        keys = [k for k in load_keys() if k["era"] == now_era][-(MAX_KEYS - 1):]
+        keys.append({"id": ident, "kind": kind, "rp": rp, "spki": data["spki"], "era": now_era, "added": int(time.time())})
+        os.makedirs(os.path.dirname(KEYS_FILE), mode=0o700, exist_ok=True)
+        fd = os.open(KEYS_FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(keys, f)
+        os.replace(KEYS_FILE + ".tmp", KEYS_FILE)
+    return ident
+
+
+def challenge(now=None):
+    now = now or time.time()
+    with guard:
+        for old in [c for c, at in challenges.items() if now - at > CHALLENGE_S] + list(challenges)[:-50]:
+            challenges.pop(old, None)
+        fresh = secrets.token_urlsafe(32)
+        challenges[fresh] = now
+        return fresh
+
+
+def signed_bytes(key, data, asked):
+    """What the device's signature must cover. A browser (WebAuthn) wraps the challenge with the site it was shown on and
+    whether it checked the person; both must be right."""
+    if key["kind"] == "android":
+        return b"homelab-unlock:" + asked.encode()
+    client, auth = base64.b64decode(data["clientData"]), base64.b64decode(data["authData"])
+    said = json.loads(client)
+    origin = urlsplit(str(said.get("origin")))
+    if said.get("type") != "webauthn.get" or said.get("challenge") != asked or origin.hostname != key["rp"]:
+        raise ValueError("not for this challenge")
+    if auth[:32] != hashlib.sha256(key["rp"].encode()).digest() or auth[32] & 5 != 5:   # present and verified
+        raise ValueError("the person was not checked")
+    return auth + hashlib.sha256(client).digest()
+
+
+def unlock_with_key(data, now=None):
+    now = now or time.time()
+    refused = Refused("This device's fingerprint is not accepted any more. Use your password.", 403)
+    asked = str(data.get("challenge"))
+    with guard:
+        made = challenges.pop(asked, 0)
+        auth = load_auth()
+        key = next((k for k in load_keys() if hmac.compare_digest(k["id"], str(data.get("key"))) and k["era"] == era(auth)), None)
+        if not key:
+            raise refused
+        if now - made > CHALLENGE_S:
+            raise Refused("That took too long. Try again.", 408)
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec, padding
+        from cryptography.hazmat.primitives.serialization import load_der_public_key
+        public = load_der_public_key(base64.b64decode(key["spki"]))
+        try:
+            rest = (ec.ECDSA(hashes.SHA256()),) if isinstance(public, ec.EllipticCurvePublicKey) else (padding.PKCS1v15(), hashes.SHA256())
+            public.verify(base64.b64decode(data["signature"]), signed_bytes(key, data, asked), *rest)
+        except (InvalidSignature, ValueError, KeyError, TypeError, IndexError, AttributeError):
+            raise refused
         token = secrets.token_urlsafe(32)
         tokens[token] = [now, auth["hash"]]
         return token
@@ -341,9 +437,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def route(self, method, parts, query):
         if method == "POST" and parts == ["unlock"]:
-            token = unlock(json.loads(self.body()).get("password"))
-            print("unlocked", flush=True)
+            data = json.loads(self.body())
+            token = unlock_with_key(data) if "key" in data else unlock(data.get("password"))
+            print(f"unlocked with {'a device key' if 'key' in data else 'the password'}", flush=True)
             return self.reply({"token": token})
+        if method == "POST" and parts == ["challenge"]:
+            return self.reply({"challenge": challenge()})
         token = self.headers.get("x-unlock", "")
         if method == "POST" and parts == ["lock"]:
             tokens.pop(token, None)
@@ -356,6 +455,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         where = (query.get("root", "home"), query.get("path", ""))
         if method == "GET" and parts == ["status"]:
             return self.reply({})
+        if method == "POST" and parts == ["key"]:
+            ident = add_key(json.loads(self.body()))
+            print("a device key was added", flush=True)
+            return self.reply({"id": ident})
         if method == "GET" and parts == ["files"]:
             return self.reply(listing(*where))
         if method == "GET" and parts == ["file"]:

@@ -26,7 +26,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { ago, hiTimes, memory, size, when, type App } from "@/lib/homelab";
+import { ago, fanNote, hiTimes, memory, size, when, type App } from "@/lib/homelab";
 import { uptime } from "@/lib/widget";
 import { CRITICAL, hostOf, loadPct, rate } from "@/lib/format";
 import { groupPortals } from "@/lib/portals";
@@ -159,6 +159,18 @@ function Home() {
 
         <Reading title="Temperature" i={at()} value={`${d.tempC}`} unit="°C" tone={hot ? "bad" : "ok"} spark={temps} caption={hot ? "Hot: check the fan" : temps.length > 1 ? `Cool · ${Math.min(...temps)}\u2060–\u2060${Math.max(...temps)}\u00a0°C this hour` : "Cool"} />
 
+        {d.fan && (
+          <Reading title="Fan" i={at()} value={d.fan.on ? "On" : "Off"} tone="ok" caption={fanNote(d.fan)}>
+            <div role="group" aria-label="Fan" className="segments">
+              {(["auto", "on", "off"] as const).map((m) => (
+                <button key={m} type="button" aria-pressed={d.fan!.mode === m} disabled={!!busy} onClick={() => act("fan.set", m)}>
+                  {busy === `fan.set ${m}` ? <LoaderCircle size={13} className="animate-spin" aria-label={`Setting ${m}`} /> : { auto: "Auto", on: "On", off: "Off" }[m]}
+                </button>
+              ))}
+            </div>
+          </Reading>
+        )}
+
         {d.host && (
           <Reading
             title="Processor"
@@ -194,6 +206,7 @@ function Home() {
         <Reading
           title="Last backup"
           i={at()}
+          className={d.fan ? "w2" : ""}
           value={backingUp ? "Running" : ago(d.backup.at)}
           valueTitle={when(d.backup.at)}
           tone={d.backup.at && !d.backup.ok && !backingUp ? "bad" : "ok"}
@@ -340,6 +353,7 @@ function Reading({
   icon: Icon,
   label,
   i,
+  className,
   children,
 }: {
   title: string;
@@ -353,10 +367,11 @@ function Reading({
   icon?: LucideIcon;
   label?: string;
   i?: number;
+  className?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <Tile title={title} i={i} extra={extra}>
+    <Tile title={title} i={i} extra={extra} className={className}>
       <span className={`flex items-center gap-1.5 ${tone === "ok" ? "" : TONE_TEXT[tone]}`} title={valueTitle}>
         {Icon && <Icon size={16} strokeWidth={2} className="shrink-0 text-muted" aria-label={label} />}
         <span className="value min-w-0 truncate">

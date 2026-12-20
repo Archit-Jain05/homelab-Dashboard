@@ -90,6 +90,11 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .rows > * + * { border-top: 1px solid var(--color-line); }
   .row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; }
   .slot { display: flex; justify-content: flex-end; width: 32px; flex-shrink: 0; }
+  .segments { display: flex; padding: 2px; border: 1px solid var(--color-line); border-radius: 999px; background: rgb(255 255 255 / 0.04); }
+  .segments button { flex: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 28px; border-radius: 999px; color: var(--color-muted); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+  .segments button:hover { color: var(--color-ink); }
+  .segments button[aria-pressed="true"] { background: var(--color-accent); color: var(--color-ground); }
+  @media (pointer: coarse) { .segments button { min-height: 40px; } }
   .switch {
     appearance: none; position: relative; flex-shrink: 0; width: 40px; height: 24px; border-radius: 999px; cursor: pointer;
     border: 1px solid var(--color-line); background: rgb(255 255 255 / 0.08); transition: background-color 0.15s, border-color 0.15s;
@@ -425,3 +430,10 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .app-where, .app-tile .app-arrow, .wide-only { display: none; }
   .app-tile { gap: 2px; padding-block: 10px; }
 }
+
+/* Fullscreen: only the page. Last in the file, so it wins over every screen size's frame. */
+.frame[data-full] { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr); }
+.frame[data-full] > .topbar, .frame[data-full] > .rail, .frame[data-full] .mainbar { display: none; }
+/* in the terminal: at the end of its row of tabs, off the shell and its keys */
+.full-exit.is-high { top: 56px; bottom: auto !important; }
+.full-exit { position: fixed; z-index: 20; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); background: var(--color-surface); }

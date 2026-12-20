@@ -184,6 +184,26 @@ class Actions(unittest.TestCase):
             self.assertEqual((h["summary"], h["actions"], h["problems"]), ("11 of 13 containers running", ["n8n: started"], ["x: failed"]))
             self.assertIsNone(helper.heal(j("none")))
 
+    def test_the_fan_is_set_only_to_known_states_and_only_once_it_obeys(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(helper, "FAN_STATE", f"{d}/state"), mock.patch.object(helper, "FAN_COMMAND", f"{d}/run/mode"):
+            def says(**k):
+                with open(helper.FAN_STATE, "w") as f:
+                    json.dump({"on": False, "mode": "auto", "command": "", "high": 65.0, "low": 40.0, **k}, f)
+            self.assertIsNone(helper.fan())
+            with self.assertRaises(RuntimeError):
+                helper.handle("fan.set", "on", self.runner)          # no fan service
+            says()
+            self.assertEqual(helper.fan(), {"on": False, "mode": "auto", "high": 65, "low": 40, "command": ""})
+            for bad in ("full", "on; reboot", None, ""):
+                with self.assertRaises(ValueError):
+                    helper.handle("fan.set", bad, self.runner)
+            with self.assertRaisesRegex(RuntimeError, "did not answer"):
+                helper.set_fan("on", wait=0.2)
+            with mock.patch.object(helper.time, "sleep", lambda _: says(on=True, mode="on", command=helper.read(helper.FAN_COMMAND))):
+                helper.handle("fan.set", "on", self.runner)
+            self.assertEqual((helper.fan()["on"], helper.fan()["mode"]), (True, "on"))
+            self.assertIsNone(helper.fan(now=helper.time.time() + 60))   # it went quiet
+
     def test_reboot_is_queued(self):
         helper.handle("pi.reboot", None, self.runner)
         self.assertEqual(self.calls, [["systemctl", "--no-block", "reboot"]])

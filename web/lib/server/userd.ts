@@ -8,7 +8,7 @@ export const unlockToken = (req: Request) => req.headers.get("cookie")?.match(/(
 /** The phone app has no cookies: it keeps the unlock token in memory and sends it in this header. */
 export const unlockHeader = (req: Request) => req.headers.get("x-homelab-unlock")?.match(/^[\w-]{20,100}$/)?.[0] ?? "";
 
-const ALLOWED = /^(POST (unlock|lock|folder|rename|trash|term|term\/tab|term\/[\w-]+\/(input|size))|GET (status|files|file|term|term\/[\w-]+\/output)|PUT file|DELETE (term\/[\w-]+|term\/tab\/[1-9]\d{0,2}))$/;
+const ALLOWED = /^(POST (unlock|challenge|key|lock|folder|rename|trash|term|term\/tab|term\/[\w-]+\/(input|size))|GET (status|files|file|term|term\/[\w-]+\/output)|PUT file|DELETE (term\/[\w-]+|term\/tab\/[1-9]\d{0,2}))$/;
 export const allowed = (method: string, path: string) => ALLOWED.test(`${method} ${path}`);
 
 export function userd(method: string, path: string, headers: Record<string, string>, body?: NodeJS.ReadableStream | string): Promise<http.IncomingMessage> {

@@ -104,6 +104,7 @@ class _StartState extends State<Start> {
     await _store.delete(key: 'token');
     await _store.delete(key: 'widgetKey');
     await _widgetCall('clear');
+    unawaited(dropTerminalKey());
     unawaited(pushOff()); // signed out: this phone no longer hears about the server
     setState(() => api = null);
   }
@@ -169,7 +170,7 @@ class _SignInState extends State<SignIn> {
       await api.login(password.text, code.text.trim());
       await widget.onSignedIn(api, address.text.trim());
     } on ServerDown {
-      if (mounted) setState(() => error = 'Server down: nothing answered at ${uri.host}. Is Tailscale on?');
+      if (mounted) setState(() => error = 'Server down: nothing answered at ${uri.host}.${uri.scheme == 'https' ? '' : ' Is Tailscale on?'}');
     } on ApiError catch (e) {
       // that wrong password may have been the one that locked the login: ask again so the code field shows
       final lockedNow = await Api(uri, access: AccessToken(accessId.text.trim(), accessSecret.text.trim())).needsCode().catchError((_) => needCode);
@@ -205,7 +206,7 @@ class _SignInState extends State<SignIn> {
           ],
         ),
         const SizedBox(height: 14),
-        const Text('Sign in to your home server. It is only reachable over Tailscale.', style: TextStyle(color: muted, fontSize: 15, height: 1.45)),
+        const Text('Sign in to your home server: its public address from anywhere, or its Tailscale address with Tailscale on.', style: TextStyle(color: muted, fontSize: 15, height: 1.45)),
         if (wide) ...[
           const SizedBox(height: 20),
           for (final (icon, text) in const [(LucideIcons.layoutGrid, 'Health, apps and Claude sessions at a glance'), (LucideIcons.shieldCheck, 'Password, then your authenticator code if it is on')])
@@ -368,6 +369,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   final live = <double>[]; // free memory at every reading, for a graph that moves between the Pi's minute readings
   final scaffold = GlobalKey<ScaffoldState>();
   late final shell = ShellSession(widget.api); // the terminal's tabs, kept while signed in
+  bool full = false; // fullscreen: no system bars, header or navigation; kept for the next start (a tablet on the wall)
   bool accountOpen = false; // which panel the end drawer holds: the account, or the notifications
   List<String> read = []; // notification read marks (the same ids as web/lib/notices.ts), kept on this phone
 
@@ -381,6 +383,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           if (v != null && mounted) setState(() => read = List<String>.from(jsonDecode(v)));
         })
         .catchError((_) {});
+    _store.read(key: 'full').then((v) => v == '1' && mounted ? _setFull(true) : null).catchError((_) => null);
     _refresh();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) checkAtStart(context); // quiet: says nothing unless there is a newer release to offer
@@ -392,6 +395,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values); // signed out
     timer?.cancel();
     shell.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -577,8 +581,20 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     return false;
   }
 
+  void _setFull(bool on) {
+    setState(() => full = on);
+    SystemChrome.setEnabledSystemUIMode(on ? SystemUiMode.immersiveSticky : SystemUiMode.manual, overlays: on ? null : SystemUiOverlay.values);
+    unawaited(_store.write(key: 'full', value: on ? '1' : '0').catchError((_) {}));
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: !full, // back leaves fullscreen first
+    onPopInvokedWithResult: (popped, _) => popped ? null : _setFull(false),
+    child: _frame(context),
+  );
+
+  Widget _frame(BuildContext context) {
     final d = data;
     if (d == null) {
       return Scaffold(
@@ -596,16 +612,16 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 0), child: _top(d)),
+              if (!full) Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 0), child: _top(d)),
               Expanded(child: TerminalPane(session: shell)),
-              if (!rail && MediaQuery.viewInsetsOf(context).bottom == 0) SizedBox(height: 84 + MediaQuery.paddingOf(context).bottom),
+              if (!rail && !full && MediaQuery.viewInsetsOf(context).bottom == 0) SizedBox(height: 84 + MediaQuery.paddingOf(context).bottom),
             ],
           )
         : NotificationListener<UserScrollNotification>(
             onNotification: _scrolled,
             child: _Switch(
               child: _pullable(key: ValueKey(tab), [
-                _top(d),
+                if (!full) _top(d),
                 _Reveal(show: down, child: down ? _downBanner() : const SizedBox.shrink()),
                 // a stale reading is dimmed, so it never passes for a live one
                 AnimatedOpacity(
@@ -624,6 +640,21 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       shape: const RoundedRectangleBorder(),
       child: SafeArea(child: accountOpen ? _accountPanel(d) : _noticePanel(d)),
     );
+    if (full) {
+      return Scaffold(
+        key: scaffold,
+        endDrawer: drawer,
+        body: SafeArea(bottom: false, child: content),
+        // over the end of the page, or of the terminal's row of tabs: never over a tile's heading or the shell's last line
+        floatingActionButtonLocation: tab == 4 ? FloatingActionButtonLocation.miniEndTop : FloatingActionButtonLocation.miniEndFloat,
+        floatingActionButton: IconButton.filledTonal(
+          onPressed: () => _setFull(false),
+          tooltip: 'Leave fullscreen',
+          style: IconButton.styleFrom(backgroundColor: surface.withValues(alpha: 0.85), foregroundColor: ink),
+          icon: const Icon(LucideIcons.minimize, size: 18),
+        ),
+      );
+    }
     if (rail) {
       return Scaffold(
         key: scaffold,
@@ -682,7 +713,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ),
         const SizedBox(height: 8),
         Text(
-          down ? 'Nothing answered at $host. Check that the Pi is on and Tailscale is connected.' : error,
+          down ? 'Nothing answered at $host. Check that the Pi is on and ${widget.api.server.scheme == 'https' ? 'this device is online' : 'Tailscale is connected on this device, or switch to the public address'}.' : error,
           textAlign: TextAlign.center,
           style: const TextStyle(color: muted, height: 1.45),
         ),
@@ -736,6 +767,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           const SizedBox(width: 10),
           _live(d),
           const SizedBox(width: 6),
+          IconButton(onPressed: () => _setFull(true), tooltip: 'Fullscreen', icon: const Icon(LucideIcons.maximize, size: 19)),
           _bell(d),
           _accountButton(),
         ],
@@ -1391,6 +1423,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final h = d.host, net = d.net;
     return [
       _reading(LucideIcons.thermometer, 'Temperature', '${d.tempC} °C', d.tempC < 60 ? 'Cool' : 'Hot: check the fan', alarm: d.tempC >= 60, graph: [(d.tempTrend, accent)]),
+      if (d.fan case final f?) _fanTile(f),
       if (h != null) _reading(LucideIcons.cpu, 'CPU load', '${h.cpuPct}%', '${h.load.isEmpty ? 0 : h.load.first.toStringAsFixed(2)} over ${h.cpus} cores', graph: [(d.loadTrend, accent)]),
       _reading(
         LucideIcons.hardDrive,
@@ -1407,6 +1440,38 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       if (net != null) _reading(LucideIcons.arrowDownUp, 'Network', rate(net.rx), 'in, ${rate(net.tx)} out', graph: [(d.txTrend, muted), (d.rxTrend, accent)]),
     ];
   }
+
+  Widget _fanTile(Fan f) => Tile(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Label(LucideIcons.fan, 'Fan'),
+        const SizedBox(height: 12),
+        _Ticker(f.on ? 'On' : 'Off', style: mono(24, weight: 600)),
+        const SizedBox(height: 3),
+        Text(f.note, maxLines: 2, overflow: TextOverflow.ellipsis, style: small),
+        const Spacer(),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            segments: const [ButtonSegment(value: 'auto', label: Text('Auto')), ButtonSegment(value: 'on', label: Text('On')), ButtonSegment(value: 'off', label: Text('Off'))],
+            selected: {busy.startsWith('fan.set ') ? busy.substring(8) : f.mode},
+            showSelectedIcon: false,
+            onSelectionChanged: busy.isNotEmpty ? null : (v) => _act('fan.set', v.first),
+            style: SegmentedButton.styleFrom(
+              padding: EdgeInsets.zero,
+              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+              side: const BorderSide(color: line),
+              foregroundColor: muted,
+              selectedForegroundColor: ground,
+              selectedBackgroundColor: accent,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _reading(IconData icon, String label, String value, String note, {bool alarm = false, List<(List<double>, Color)>? graph, double? level}) => Tile(
     child: Column(

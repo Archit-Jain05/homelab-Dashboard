@@ -3,10 +3,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:xterm/xterm.dart';
 
 import 'homelab.dart';
+import 'lock.dart';
 import 'password_field.dart';
 import 'theme.dart';
 
@@ -27,6 +30,16 @@ class _ToTerminal implements Sink<String> {
   void add(String data) => of().write(data);
   @override
   void close() {}
+}
+
+/// This phone's fingerprint key (android DeviceKey.kt). Saved here is only the number the Pi knows it by.
+const _device = MethodChannel('homelab/key');
+const _store = FlutterSecureStorage();
+const _keyId = 'terminalKey';
+
+Future<void> dropTerminalKey() async {
+  await _store.delete(key: _keyId).catchError((_) {});
+  await _device.invokeMethod('drop').catchError((_) => null);
 }
 
 /// The connection to the Pi's terminal tabs. It lives as long as the signed-in dashboard, not the screen, so the tab
@@ -67,18 +80,76 @@ class ShellSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The dashboard password again: the terminal can change anything your user can.
-  Future<void> open(String password) async {
+  String? _key; // set when this phone's fingerprint opens the terminal
+  bool get fingerprint => _key != null;
+  bool canFingerprint = false; // a reader with a finger enrolled; without one the app never mentions it
+
+  Future<void> lookForKey() async {
+    canFingerprint = await _device.invokeMethod<bool>('able').catchError((_) => false) == true;
+    _key = canFingerprint ? await _store.read(key: _keyId).catchError((_) => null) : null;
+    notifyListeners();
+  }
+
+  /// The dashboard password again: the terminal can change anything your user can. [remember]: from now on this phone's
+  /// fingerprint does it.
+  Future<void> open(String password, {bool remember = false}) async {
     busy = true;
     problem = '';
     notifyListeners();
     final a = await _ask('POST', 'unlock', json: {'password': password}, timeout: const Duration(seconds: 20));
+    if (a.status == 200) {
+      unlock = '${a.json['token']}';
+      remember ? await _remember() : await _forget();
+    }
+    await _opened(a);
+  }
+
+  Future<void> _forget() async {
+    _key = null;
+    await dropTerminalKey();
+  }
+
+  Future<void> _remember() async {
+    try {
+      final spki = await _device.invokeMethod<String>('make');
+      final a = await _ask('POST', 'key', json: {'kind': 'android', 'spki': spki}, timeout: const Duration(seconds: 15));
+      if (a.status != 200) return; // a dashboard from before this: the password still works
+      _key = '${a.json['id']}';
+      await _store.write(key: _keyId, value: _key);
+    } catch (_) {} // no screen lock on this phone: the password it is
+  }
+
+  Future<void> openWithFingerprint() async {
+    problem = '';
+    final no = await askOwner();
+    if (no != null) {
+      problem = no;
+      return notifyListeners();
+    }
+    busy = true;
+    notifyListeners();
+    final c = await _ask('POST', 'challenge', json: {}, timeout: const Duration(seconds: 15));
+    if (c.status != 200) return _opened(c);
+    try {
+      final signature = await _device.invokeMethod<String>('sign', '${c.json['challenge']}');
+      final a = await _ask('POST', 'unlock', json: {'key': _key, 'challenge': c.json['challenge'], 'signature': signature}, timeout: const Duration(seconds: 20));
+      if (a.status == 200) unlock = '${a.json['token']}';
+      if (a.status == 403) await _forget(); // the password changed since: type the new one once
+      await _opened(a);
+    } on PlatformException catch (e) {
+      if (e.code != 'owner') await _forget();
+      busy = false;
+      problem = '${e.message}. Use your password.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> _opened(_Answer a) async {
     busy = false;
     if (a.status != 200) {
       problem = a.status == 0 ? 'Server down: try again when it answers.' : a.error;
       return notifyListeners();
     }
-    unlock = '${a.json['token']}';
     await refresh();
     final again = tabs.where((t) => t.name == shown).firstOrNull ?? tabs.firstOrNull;
     await (again == null ? newTab() : show(again.name));
@@ -257,6 +328,8 @@ class TerminalPane extends StatefulWidget {
 class _TerminalPaneState extends State<TerminalPane> {
   final password = TextEditingController();
   String closing = ''; // a tab whose x was pressed once
+  bool typing = false; // the password was chosen although the fingerprint is set up
+  bool remember = true;
 
   ShellSession get s => widget.session;
 
@@ -264,6 +337,8 @@ class _TerminalPaneState extends State<TerminalPane> {
   void initState() {
     super.initState();
     s.resume();
+    // asks for the finger right away, once per visit
+    if (s.locked) s.lookForKey().then((_) => mounted && s.locked && s.fingerprint && !s.busy ? s.openWithFingerprint() : null);
   }
 
   @override
@@ -275,6 +350,13 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: s, builder: (context, _) => s.locked ? _unlock() : _open());
+
+  Future<void> _submit() async {
+    await s.open(password.text, remember: remember && s.canFingerprint);
+    if (s.locked || !mounted) return;
+    password.clear();
+    setState(() => typing = false);
+  }
 
   Widget _unlock() => Center(
     child: SingleChildScrollView(
@@ -290,28 +372,35 @@ class _TerminalPaneState extends State<TerminalPane> {
               children: [
                 Semantics(
                   header: true,
-                  child: const Text('Enter your password again', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  child: Text(s.fingerprint && !typing ? 'Unlock the terminal' : 'Enter your password again', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ),
                 const SizedBox(height: 6),
                 const Text('The terminal can change anything your user can. It locks after 30 minutes without input; your tabs keep running.', style: small),
-                const SizedBox(height: 14),
-                PasswordField(
-                  controller: password,
-                  autofillHints: const [AutofillHints.password],
-                  decoration: const InputDecoration(labelText: 'Dashboard password'),
-                  onSubmitted: (_) => s.open(password.text),
-                ),
+                if (!s.fingerprint || typing) ...[
+                  const SizedBox(height: 14),
+                  PasswordField(
+                    controller: password,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: const InputDecoration(labelText: 'Dashboard password'),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  if (s.canFingerprint)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Use my fingerprint next time', style: TextStyle(fontSize: 14)),
+                      subtitle: const Text('Your password is not saved.', style: small),
+                      value: remember,
+                      onChanged: (v) => setState(() => remember = v),
+                    ),
+                ],
                 if (s.problem.isNotEmpty) ...[const SizedBox(height: 10), Text(s.problem, style: small.copyWith(color: bad))],
                 const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: s.busy
-                      ? null
-                      : () async {
-                          await s.open(password.text);
-                          if (!s.locked) password.clear();
-                        },
-                  child: Text(s.busy ? 'Unlocking' : 'Unlock'),
-                ),
+                if (s.fingerprint && !typing) ...[
+                  FilledButton.icon(onPressed: s.busy ? null : s.openWithFingerprint, icon: const Icon(LucideIcons.fingerprintPattern, size: 18), label: Text(s.busy ? 'Unlocking' : 'Use fingerprint')),
+                  const SizedBox(height: 4),
+                  TextButton(onPressed: () => setState(() => typing = true), child: const Text('Use password instead')),
+                ] else
+                  FilledButton(onPressed: s.busy ? null : _submit, child: Text(s.busy ? 'Unlocking' : 'Unlock')),
               ],
             ),
           ),
