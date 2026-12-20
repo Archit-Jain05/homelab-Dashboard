@@ -431,9 +431,21 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
   .app-tile { gap: 2px; padding-block: 10px; }
 }
 
-/* Fullscreen: only the page. Last in the file, so it wins over every screen size's frame. */
-.frame[data-full] { grid-template: "main" minmax(0, 1fr) / minmax(0, 1fr); }
-.frame[data-full] > .topbar, .frame[data-full] > .rail, .frame[data-full] .mainbar { display: none; }
-/* in the terminal: at the end of its row of tabs, off the shell and its keys */
-.full-exit.is-high { top: 56px; bottom: auto !important; }
-.full-exit { position: fixed; z-index: 20; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); background: var(--color-surface); }
+/* Fullscreen: the page and a slim sidebar of icons, the same at every screen size, which can be put away. Last in the file and
+   outside the layers, so it wins over the frame's own arrangements. */
+.frame[data-full] { grid-template: "nav main" minmax(0, 1fr) / auto minmax(0, 1fr); }
+.frame[data-full] > .topbar, .frame[data-full] .mainbar, .frame[data-full] .rail-brand, .frame[data-side="hidden"] > .rail { display: none; }
+.frame[data-full] > .rail {
+  flex-direction: column; align-items: center; gap: 12px; width: auto; overflow-y: auto; border-top: 0; border-right: 1px solid var(--color-line);
+  padding: max(10px, env(safe-area-inset-top)) 8px 10px max(8px, env(safe-area-inset-left));
+}
+.rail-tools { display: flex; flex-direction: column; gap: 4px; }
+.frame[data-full] .nav-list { flex: 0 0 auto; flex-direction: column; }
+.frame[data-full] .navlink { flex: none; width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.frame[data-full] .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.frame[data-full] .nav-badge { position: absolute; top: 1px; left: auto; right: 0; min-width: 16px; font-size: 10px; line-height: 16px; }
+.side-handle {
+  position: fixed; z-index: 20; left: 0; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 24px; height: 72px; cursor: pointer;
+  border: 1px solid var(--color-line); border-left: 0; border-radius: 0 12px 12px 0; background: var(--color-raised); color: var(--color-ink); opacity: 0.85;
+}
+.side-handle:hover, .side-handle:focus-visible { opacity: 1; }

@@ -370,6 +370,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   final scaffold = GlobalKey<ScaffoldState>();
   late final shell = ShellSession(widget.api); // the terminal's tabs, kept while signed in
   bool full = false; // fullscreen: no system bars, header or navigation; kept for the next start (a tablet on the wall)
+  bool sideOpen = true; // fullscreen's sidebar, also kept
   bool accountOpen = false; // which panel the end drawer holds: the account, or the notifications
   List<String> read = []; // notification read marks (the same ids as web/lib/notices.ts), kept on this phone
 
@@ -383,6 +384,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           if (v != null && mounted) setState(() => read = List<String>.from(jsonDecode(v)));
         })
         .catchError((_) {});
+    _store.read(key: 'side').then((v) => v == '0' && mounted ? setState(() => sideOpen = false) : null).catchError((_) => null);
     _store.read(key: 'full').then((v) => v == '1' && mounted ? _setFull(true) : null).catchError((_) => null);
     _refresh();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -407,7 +409,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     visible = state == AppLifecycleState.resumed;
     if (visible) _refresh();
     // the terminal's tabs keep running on the Pi; the phone only stops watching while it's away
-    if (tab == 4) visible ? shell.resume() : shell.pause();
+    // (paused, not merely inactive: the notification shade or a system dialog must not disconnect it)
+    if (tab == 4 && visible) shell.resume();
+    if (tab == 4 && state == AppLifecycleState.paused) shell.pause();
   }
 
   bool _pushed = false;
@@ -587,6 +591,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     unawaited(_store.write(key: 'full', value: on ? '1' : '0').catchError((_) {}));
   }
 
+  void _setSide(bool open) {
+    setState(() => sideOpen = open);
+    unawaited(_store.write(key: 'side', value: open ? '1' : '0').catchError((_) {}));
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !full, // back leaves fullscreen first
@@ -612,7 +621,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!full) Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 0), child: _top(d)),
+              // typing on a phone on its side: every line counts
+              if (!full && !(MediaQuery.viewInsetsOf(context).bottom > 0 && MediaQuery.sizeOf(context).height < 520))
+                Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 0), child: _top(d)),
               Expanded(child: TerminalPane(session: shell)),
               if (!rail && !full && MediaQuery.viewInsetsOf(context).bottom == 0) SizedBox(height: 84 + MediaQuery.paddingOf(context).bottom),
             ],
@@ -644,14 +655,47 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       return Scaffold(
         key: scaffold,
         endDrawer: drawer,
-        body: SafeArea(bottom: false, child: content),
-        // over the end of the page, or of the terminal's row of tabs: never over a tile's heading or the shell's last line
-        floatingActionButtonLocation: tab == 4 ? FloatingActionButtonLocation.miniEndTop : FloatingActionButtonLocation.miniEndFloat,
-        floatingActionButton: IconButton.filledTonal(
-          onPressed: () => _setFull(false),
-          tooltip: 'Leave fullscreen',
-          style: IconButton.styleFrom(backgroundColor: surface.withValues(alpha: 0.85), foregroundColor: ink),
-          icon: const Icon(LucideIcons.minimize, size: 18),
+        body: Stack(
+          children: [
+            Row(
+              children: [
+                if (sideOpen) ...[
+                  SafeArea(
+                    right: false,
+                    child: _Rail(
+                      index: tab,
+                      onTap: _go,
+                      badges: badges,
+                      leading: Column(
+                        children: [
+                          IconButton(onPressed: () => _setSide(false), tooltip: 'Hide the sidebar', icon: const Icon(LucideIcons.panelLeftClose, size: 19)),
+                          IconButton(onPressed: () => _setFull(false), tooltip: 'Leave fullscreen', icon: const Icon(LucideIcons.minimize, size: 18)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(width: 1, thickness: 1, color: line),
+                ],
+                Expanded(child: SafeArea(left: !sideOpen, bottom: false, child: content)),
+              ],
+            ),
+            if (!sideOpen) // a small handle halfway down the edge, off everything
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Tooltip(
+                  message: 'Show the sidebar',
+                  child: Material(
+                    color: raised.withValues(alpha: 0.9),
+                    borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _setSide(true),
+                      child: const SizedBox(width: 24, height: 72, child: Icon(LucideIcons.chevronRight, size: 16, color: ink)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, Bot, Box, Folder, LayoutGrid, Maximize, Minimize, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Box, ChevronRight, Folder, LayoutGrid, Maximize, Minimize, PanelLeftClose, Server, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { claude } from "@/lib/homelab";
 import { useHomelab } from "./Data";
 import { NoticeBell, NoticeDrawer, useNotices } from "./Notifications";
@@ -24,6 +24,12 @@ export default function Frame({ children }: { children: ReactNode }) {
   const notes = useNotices();
   const account = useAccount();
   const [full, setFull] = useFullscreen();
+  const [side, setSide] = useState(true); // fullscreen's sidebar; remembered on this device
+  useEffect(() => setSide(localStorage.getItem("hd-side") !== "0"), []);
+  const showSide = (on: boolean) => {
+    setSide(on);
+    localStorage.setItem("hd-side", on ? "1" : "0");
+  };
 
   const down = data ? data.apps.filter((a) => a.state !== "running").length : 0;
   const attention = data ? data.alerts.filter((a) => a.attention).length : 0;
@@ -49,7 +55,7 @@ export default function Frame({ children }: { children: ReactNode }) {
     place();
     addEventListener("resize", place);
     return () => removeEventListener("resize", place);
-  }, [active]);
+  }, [active, full, side]);
 
   // Only whether the readings are live. What is wrong on the Pi has its own places: the bell and the nav's counts.
   const light = data && (
@@ -66,7 +72,7 @@ export default function Frame({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="frame" data-full={full || undefined}>
+    <div className="frame" data-full={full || undefined} data-side={full && !side ? "hidden" : undefined}>
       <a href="#main" className="skip">
         Skip to content
       </a>
@@ -86,6 +92,16 @@ export default function Frame({ children }: { children: ReactNode }) {
           <span className="rail-brand-name font-semibold">homelab</span>
           <span className="ml-auto">{light}</span>
         </div>
+        {full && (
+          <div className="rail-tools">
+            <button type="button" onClick={() => showSide(false)} className="btn btn-icon" aria-label="Hide the sidebar" title="Hide the sidebar">
+              <PanelLeftClose size={18} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" onClick={() => setFull(false)} className="btn btn-icon" aria-label="Leave fullscreen" title="Leave fullscreen">
+              <Minimize size={18} strokeWidth={1.8} aria-hidden />
+            </button>
+          </div>
+        )}
 
         <div ref={list} className="nav-list">
           {mark && <span aria-hidden className="nav-mark" style={{ transform: `translate(${mark.x}px, ${mark.y}px)`, width: mark.w, height: mark.h }} />}
@@ -122,9 +138,9 @@ export default function Frame({ children }: { children: ReactNode }) {
         )}
         {children}
       </main>
-      {full && (
-        <button type="button" onClick={() => setFull(false)} className={`btn btn-icon full-exit ${active === "/terminal" ? "is-high" : ""}`} aria-label="Leave fullscreen" title="Leave fullscreen">
-          <Minimize size={18} strokeWidth={1.8} aria-hidden />
+      {full && !side && (
+        <button type="button" onClick={() => showSide(true)} className="side-handle" aria-label="Show the sidebar" title="Show the sidebar">
+          <ChevronRight size={16} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       <NoticeDrawer n={notes} />

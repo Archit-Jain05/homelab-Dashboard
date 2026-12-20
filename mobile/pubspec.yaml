@@ -76,3 +76,6 @@ flutter:
     - family: GeistMono
       fonts:
         - asset: assets/fonts/GeistMono.ttf
+    - family: TerminalSymbols
+      fonts:
+        - asset: assets/fonts/TerminalSymbols.ttf

@@ -346,7 +346,17 @@ class Terminal:
         self.process = subprocess.Popen(["setsid", "-c", *command], stdin=slave, stdout=slave, stderr=slave, cwd=HOME, env=env)
         os.close(slave)
         self.seen = time.time()
+        self.scrolled = False  # the wheel was turned since the last key
         self.reading = threading.Lock()
+
+    def back_to_the_end(self, data):
+        """After scrolling up, tmux keeps the keyboard for itself until its scroll mode ends, so a shell looks stuck. Typing
+        ends it here, as in any other terminal window."""
+        if data.startswith(b"\x1b[<64"):
+            self.scrolled = True
+        elif self.scrolled and self.tab and not data.startswith((b"\x1b[<", b"\x1b[I", b"\x1b[O")):
+            self.scrolled = False
+            subprocess.run(tmux("if-shell", "-F", "-t", f"={self.tab}:", "#{pane_in_mode}", f"send-keys -t ={self.tab}: -X cancel"), capture_output=True, timeout=5)
 
     def resize(self, cols, rows):
         cols, rows = max(20, min(int(cols), 500)), max(5, min(int(rows), 200))
@@ -511,7 +521,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if method == "GET" and parts[2:] == ["output"]:
                 return self.output(parts[1], term)
             if method == "POST" and parts[2:] == ["input"]:
-                view = memoryview(self.body())
+                data = self.body()
+                term.back_to_the_end(data)
+                view = memoryview(data)
                 while view:
                     view = view[os.write(term.master, view):]
                 return self.reply({})

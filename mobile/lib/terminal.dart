@@ -1,5 +1,6 @@
 // The phone's terminal: the same tabs as the web terminal (pi/userd.py keeps each one in tmux on the Pi), so closing the
 // app, switching screens or locking only detaches. Shown through xterm.dart; bytes go to and from web/app/api/shell.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,28 @@ class ShellTab {
 
   /// The program running in it, unless that's just the shell.
   String get label => command.isNotEmpty && !const {'bash', 'sh', 'zsh', 'tmux'}.contains(command) ? '$name · $command' : '$name · $where';
+}
+
+/// xterm.dart reports a swipe as Shift + wheel (codes 68 and 69), which tmux and Claude Code ignore; the wheel is 64 and 65.
+/// It also sends a turn for every line the finger moves, while each turn scrolls several: every third one is enough.
+class _Wheel implements TerminalMouseHandler {
+  late final Terminal of;
+  int _turns = 0; // in one direction, up is positive
+
+  @override
+  String? call(TerminalMouseEvent e) {
+    if (!e.button.isWheel || e.state.mouseMode == MouseMode.none || e.state.mouseMode == MouseMode.clickOnly) return defaultMouseHandler(e);
+    final up = e.button == TerminalMouseButton.wheelUp;
+    _turns = up ? (_turns < 0 ? 1 : _turns + 1) : (_turns > 0 ? -1 : _turns - 1);
+    return _turns.abs() % 3 == 1 ? wheel(of, up: up) : '';
+  }
+}
+
+String wheel(Terminal t, {required bool up}) => '\x1b[<${up ? 64 : 65};${(t.viewWidth / 2).ceil()};${(t.viewHeight / 2).ceil()}M';
+
+Terminal _fresh() {
+  final handler = _Wheel();
+  return handler.of = Terminal(maxLines: 5000, mouseHandler: handler);
 }
 
 /// Writes text from the Pi into the terminal as it decodes.
@@ -55,9 +78,12 @@ class ShellSession extends ChangeNotifier {
   bool ended = false;
   List<ShellTab> tabs = [];
   String? shown; // the tab on screen
-  Terminal terminal = Terminal(maxLines: 5000);
+  Terminal terminal = _fresh();
+  bool ctrl = false; // the Ctrl key was tapped: it goes with the next letter
 
   String? _id; // this phone's view of the shown tab
+  Timer? _settle;
+  (int, int)? _size; // what the Pi was last told
   int _round = 0; // each view; an older read loop stops when it changes
   final _out = <int>[];
   bool _sending = false;
@@ -167,24 +193,31 @@ class ShellSession extends ChangeNotifier {
   Future<void> show(String tab) async {
     _detach();
     final round = ++_round;
+    final again = tab == shown; // the same tab: its picture stays until the Pi has drawn it anew, so nothing goes blank
     shown = tab;
     ended = false;
     problem = '';
-    terminal = Terminal(maxLines: 5000);
-    terminal.onOutput = (text) => _queue(utf8.encode(text));
-    terminal.onResize = (cols, rows, _, _) {
-      final id = _id;
-      if (id != null) _ask('POST', 'term/$id/size', json: {'cols': cols, 'rows': rows}, timeout: const Duration(seconds: 15));
+    if (!again) terminal = _fresh();
+    final laidOut = Completer<void>();
+    terminal.onOutput = _typed;
+    terminal.onResize = (_, _, _, _) {
+      if (!laidOut.isCompleted) laidOut.complete();
+      _sized();
     };
     _decode = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_ToTerminal(() => terminal));
     notifyListeners();
-    final a = await _ask('POST', 'term', json: {'cols': terminal.viewWidth, 'rows': terminal.viewHeight, 'tab': tab}, timeout: const Duration(seconds: 30));
+    // ask for this screen's size, not the 80 x 24 a terminal has before it was on screen
+    if (!again) await laidOut.future.timeout(const Duration(milliseconds: 300), onTimeout: () {});
+    if (round != _round || locked) return;
+    _size = (terminal.viewWidth, terminal.viewHeight);
+    final a = await _ask('POST', 'term', json: {'cols': _size!.$1, 'rows': _size!.$2, 'tab': tab}, timeout: const Duration(seconds: 30));
     if (round != _round || locked) return;
     if (a.status != 200) {
       problem = a.status == 0 ? 'Server down: pull the Overview down to try again.' : a.error;
       return notifyListeners();
     }
     _id = '${a.json['id']}';
+    _sized(); // it may have changed meanwhile
     _flush();
     _read(_id!, round);
     refresh();
@@ -218,11 +251,37 @@ class ShellSession extends ChangeNotifier {
 
   /// Keys the phone keyboard doesn't have, and mouse-wheel turns (tmux and Claude Code scroll on them).
   void send(String text) => _queue(utf8.encode(text));
-  void scroll({required bool up}) => send(List.filled(3, '\x1b[<${up ? 64 : 65};${(terminal.viewWidth / 2).ceil()};${(terminal.viewHeight / 2).ceil()}M').join());
+  void scroll({required bool up}) => send(List.filled(3, wheel(terminal, up: up)).join());
+
+  void holdCtrl() {
+    ctrl = !ctrl;
+    notifyListeners();
+  }
+
+  void _typed(String text) {
+    if (ctrl && text.length == 1) {
+      text = String.fromCharCode(text.codeUnitAt(0) & 0x1f);
+      ctrl = false;
+      notifyListeners();
+    }
+    _queue(utf8.encode(text));
+  }
+
+  /// One message once the size has settled: every one makes the Pi draw the whole screen again.
+  void _sized() {
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 100), () {
+      final now = (terminal.viewWidth, terminal.viewHeight);
+      if (_id == null || now == _size) return;
+      _size = now;
+      _ask('POST', 'term/$_id/size', json: {'cols': now.$1, 'rows': now.$2}, timeout: const Duration(seconds: 15));
+    });
+  }
 
   void _detach() {
     final id = _id;
     _id = null;
+    _settle?.cancel();
     _round++;
     _out.clear();
     if (id != null) _ask('DELETE', 'term/$id', timeout: const Duration(seconds: 10));
@@ -257,6 +316,8 @@ class ShellSession extends ChangeNotifier {
         if (a.bytes.isNotEmpty) _decode.add(a.bytes);
       } else if ((a.status == 0 || a.status == 409 || a.status == 502) && ++misses <= 5) {
         await Future<void>.delayed(const Duration(seconds: 1)); // a short gap in the network is not the end
+      } else if (a.status == 404 && shown != null) {
+        return show(shown!); // the Pi let go of this view (the app slept); the tab itself is still there
       } else {
         break;
       }
@@ -409,20 +470,24 @@ class _TerminalPaneState extends State<TerminalPane> {
     ),
   );
 
-  Widget _open() => Column(
+  // a phone on its side with the keyboard open has room for little: the row of tabs steps aside
+  Widget _open() => LayoutBuilder(builder: (context, box) => _panes(tabs: box.maxHeight > 220));
+
+  Widget _panes({required bool tabs}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SizedBox(
-        height: 48,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          children: [
-            for (final t in s.tabs) ...[_tab(t), const SizedBox(width: 6)],
-            IconButton(onPressed: s.newTab, tooltip: 'New tab', icon: const Icon(LucideIcons.plus, size: 18)),
-          ],
+      if (tabs)
+        SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            children: [
+              for (final t in s.tabs) ...[_tab(t), const SizedBox(width: 6)],
+              IconButton(onPressed: s.newTab, tooltip: 'New tab', icon: const Icon(LucideIcons.plus, size: 18)),
+            ],
+          ),
         ),
-      ),
       if (closing.isNotEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -442,14 +507,26 @@ class _TerminalPaneState extends State<TerminalPane> {
       Expanded(
         child: ColoredBox(
           color: ground,
-          child: TerminalView(
-            s.terminal,
-            key: ObjectKey(s.terminal),
-            theme: _theme,
-            textStyle: const TerminalStyle(fontFamily: 'GeistMono', fontSize: 12.5),
-            padding: const EdgeInsets.all(8),
-            autofocus: true,
-            keyboardType: TextInputType.visiblePassword, // no autocorrect or suggestions in a shell
+          child: _Steady(
+            // TerminalView takes the screen's padding (the navigation bar, which comes and goes with the keyboard) off its own
+            // height: lines lost, and a resize each time
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              removeTop: true,
+              removeRight: true,
+              removeBottom: true,
+              child: TerminalView(
+                s.terminal,
+                key: ObjectKey(s.terminal),
+                theme: _theme,
+                textStyle: const TerminalStyle(fontFamily: 'GeistMono', fontSize: 12.5, fontFamilyFallback: ['TerminalSymbols', 'monospace', 'sans-serif']),
+                padding: const EdgeInsets.all(8),
+                autofocus: true,
+                keyboardType: TextInputType.visiblePassword, // no autocorrect or suggestions in a shell
+                deleteDetection: true, // phone keyboards don't send a key for delete
+              ),
+            ),
           ),
         ),
       ),
@@ -460,10 +537,17 @@ class _TerminalPaneState extends State<TerminalPane> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           children: [
-            for (final (label, code) in const [('Esc', '\x1b'), ('Tab', '\t'), ('Ctrl+C', '\x03'), ('Ctrl+D', '\x04'), ('↑', '\x1b[A'), ('↓', '\x1b[B'), ('←', '\x1b[D'), ('→', '\x1b[C')]) ...[
-              _key(label, () => s.send(code), semantics: const {'↑': 'Up', '↓': 'Down', '←': 'Left', '→': 'Right'}[label]),
+            _key('Ctrl', s.holdCtrl, semantics: 'Control, then a letter', on: s.ctrl),
+            const SizedBox(width: 6),
+            for (final (label, code) in const [('Esc', '\x1b'), ('Tab', '\t'), ('⇧Tab', '\x1b[Z'), ('Ctrl+C', '\x03'), ('↑', '\x1b[A'), ('↓', '\x1b[B'), ('←', '\x1b[D'), ('→', '\x1b[C')]) ...[
+              _key(label, () => s.send(code), semantics: const {'⇧Tab': 'Shift Tab', '↑': 'Up', '↓': 'Down', '←': 'Left', '→': 'Right'}[label]),
               const SizedBox(width: 6),
             ],
+            _key('Paste', () async {
+              final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+              if (text != null && text.isNotEmpty) s.terminal.paste(text);
+            }),
+            const SizedBox(width: 6),
             _key('Scroll up', () => s.scroll(up: true)),
             const SizedBox(width: 6),
             _key('Scroll down', () => s.scroll(up: false)),
@@ -513,9 +597,50 @@ class _TerminalPaneState extends State<TerminalPane> {
     );
   }
 
-  Widget _key(String label, VoidCallback run, {String? semantics}) => OutlinedButton(
+  Widget _key(String label, VoidCallback run, {String? semantics, bool on = false}) => OutlinedButton(
     onPressed: run,
-    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 40), padding: const EdgeInsets.symmetric(horizontal: 12), backgroundColor: on ? accent : null, foregroundColor: on ? ground : null),
     child: Text(label, semanticsLabel: semantics, style: mono(12.5, weight: 500)),
+  );
+}
+
+/// Keeps its child's size while the room around it changes (the keyboard sliding in) and hands it the new one once, so a
+/// terminal is laid out and redrawn once, not at every step. The bottom, where you type, stays in view.
+class _Steady extends StatefulWidget {
+  const _Steady({required this.child});
+  final Widget child;
+
+  @override
+  State<_Steady> createState() => _SteadyState();
+}
+
+class _SteadyState extends State<_Steady> {
+  Size? size;
+  Timer? wait;
+
+  @override
+  void dispose() {
+    wait?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final room = box.biggest;
+      size ??= room;
+      wait?.cancel();
+      if (room != size) wait = Timer(const Duration(milliseconds: 250), () => mounted ? setState(() => size = room) : null);
+      return ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.bottomLeft,
+          minWidth: size!.width,
+          maxWidth: size!.width,
+          minHeight: size!.height,
+          maxHeight: size!.height,
+          child: widget.child,
+        ),
+      );
+    },
   );
 }

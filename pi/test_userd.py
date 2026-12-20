@@ -237,6 +237,25 @@ class OverTheSocket(Base):
         self.assertNotIn(ident, userd.terminals)
         self.assertEqual(json.loads(self.call("GET", "/term", token=token)[1])["tabs"], [])
 
+    def test_typing_after_scrolling_up_reaches_the_shell(self):
+        if not userd.shutil.which("tmux"):
+            self.skipTest("no tmux")
+        token = self.unlock()
+        tab = json.loads(self.call("POST", "/term/tab", "{}", token=token)[1])["tab"]
+        ident = json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 10, "tab": tab}), token=token)[1])["id"]
+        self.call("POST", f"/term/{ident}/input", b"seq 100; echo rea''dy\r", token=token)
+        self.assertIn(b"ready", self.read_until(ident, token, b"ready"))
+        mode = lambda: subprocess.run(userd.tmux("display", "-p", "-t", f"={tab}:", "#{pane_in_mode}"), capture_output=True, text=True).stdout.strip()
+        self.call("POST", f"/term/{ident}/input", b"\x1b[<64;5;5M", token=token)
+        time.sleep(0.5)
+        self.assertEqual(mode(), "1")
+        self.call("POST", f"/term/{ident}/input", b"\x1b[I", token=token)          # the window got the focus: not typing
+        self.assertEqual(mode(), "1")
+        self.call("POST", f"/term/{ident}/input", b"echo he''re\r", token=token)
+        self.assertIn(b"here", self.read_until(ident, token, b"here"))
+        self.assertEqual(mode(), "0")
+        self.call("DELETE", f"/term/tab/{tab}", token=token)
+
     def test_tabs_outlive_the_page_and_the_lock_and_end_only_when_closed(self):
         token = self.unlock()
         first = json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 24}), token)[1])

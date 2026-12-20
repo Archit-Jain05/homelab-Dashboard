@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:homelab/main.dart';
 import 'package:homelab/notify.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:xterm/xterm.dart';
 
 Map<String, dynamic> app(String id, String state, int mb, {bool protected = false}) =>
     {'id': id, 'name': id, 'state': state, 'running': state != 'stopped', 'memMb': mb, 'port': 5678, 'url': id == 'n8n' ? 'https://n8n.example.test' : null, 'protected': protected};
@@ -261,7 +263,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(modes.last, 'SystemUiMode.immersiveSticky');
     expect(find.byTooltip('Account and server'), findsNothing);
+    await tester.tap(find.text('Apps').first); // the sidebar switches screens
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Hide the sidebar'));
+    await tester.pumpAndSettle();
     expect(find.text('Sessions'), findsNothing);
+    await tester.tap(find.byTooltip('Show the sidebar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sessions'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(modes.last, 'bars');
@@ -340,6 +349,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(actions, [{'action': 'fan.set', 'target': 'on'}]);
     expect(find.text('Kept on until you change it'), findsOneWidget);
+  });
+
+  testWidgets('the terminal on screen: its real size, one resize for the keyboard, the wheel, Ctrl and Paste', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async => c.method == 'Clipboard.getData' ? {'text': 'pasted'} : null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/key'), (c) async => c.method == 'able' ? false : null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/key'), null));
+    final sizes = <String>[];
+    final typed = <String>[];
+    var outputs = 0;
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      final path = r.url.path.replaceFirst('/api/shell/', '');
+      if (path == 'term' && r.method == 'POST' || path.endsWith('/size')) sizes.add('${path.split('/').last} ${jsonDecode(r.body)['cols']}x${jsonDecode(r.body)['rows']}');
+      if (path.endsWith('/input')) typed.add(utf8.decode(r.bodyBytes));
+      if (path.endsWith('/output')) {
+        if (outputs++ > 0) await Future<void>.delayed(const Duration(minutes: 1));
+        return http.Response.bytes(utf8.encode('\x1b[?1049h\x1b[?1002h\x1b[?1006h'), 200); // what tmux sends: its own screen, and the mouse
+      }
+      return http.Response(switch (path) { 'unlock' => '{"token":"${'u' * 40}"}', 'term' => '{"id":"v1","tabs":[{"name":"1"}]}', _ => '{}' }, 200);
+    }));
+    final s = ShellSession(api);
+    Widget at(double height) => MaterialApp(home: Scaffold(body: SizedBox(height: height, child: TerminalPane(session: s))));
+    await tester.pumpWidget(at(560));
+    unawaited(s.open('pw')); // it waits for the first frame with the terminal in it
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final first = sizes.single;
+    expect(first, startsWith('term '));
+    expect(first, isNot('term 80x24'));
+
+    for (final h in [500.0, 440.0, 380.0, 340.0]) { // the keyboard slides in
+      await tester.pumpWidget(at(h));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(sizes, hasLength(2));
+    expect(sizes.last, startsWith('size '));
+
+    typed.clear();
+    final lines = List.filled(6, TerminalMouseButton.wheelUp) + List.filled(3, TerminalMouseButton.wheelDown);
+    for (final b in lines) {
+      s.terminal.mouseInput(b, TerminalMouseButtonState.down, const CellOffset(0, 0));
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(RegExp(r'\[<(\d+);').allMatches(typed.join()).map((m) => m[1]), ['64', '64', '65']); // every third line, and never 68 or 69
+
+    typed.clear();
+    await tester.tap(find.text('Ctrl'));
+    s.terminal.textInput('c');
+    s.terminal.textInput('c');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(typed.join(), '\x03c');
+
+    typed.clear();
+    await tester.dragUntilVisible(find.text('Paste'), find.byType(ListView).last, const Offset(-80, 0));
+    await tester.tap(find.text('Paste'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(typed.join(), contains('pasted'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 2));
   });
 
   testWidgets('starting a session sends the action', (tester) async {
