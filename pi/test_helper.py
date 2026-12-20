@@ -162,6 +162,28 @@ class Actions(unittest.TestCase):
                     helper.handle("app.start", bad, self.runner)
         self.assertEqual(self.calls, [["docker", "start", "brave_montalcini"], ["docker", "compose", "-p", "n8n", "stop"]])
 
+    def test_an_app_stopped_from_here_is_marked_until_it_is_started(self):
+        helper.by_hand.clear()
+        with mock.patch.object(helper, "containers", lambda: [c("n", "n8n")]):
+            helper.handle("app.stop", "n8n", self.runner)
+            self.assertEqual(helper.by_hand, {"n8n"})
+            helper.handle("app.start", "n8n", self.runner)
+            self.assertEqual(helper.by_hand, set())
+            with self.assertRaises(RuntimeError):
+                helper.handle("app.stop", "n8n", lambda cmd, timeout=0: (1, "", "no"))
+            self.assertEqual(helper.by_hand, set())   # it did not stop
+
+    def test_reads_the_watchers_and_the_last_self_repair(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("issues", "undervoltage detected\n"), ("problems", "Docker|Docker is not answering\n"), ("last.txt", "2026-12-19 22:53:30\n11 of 13 containers running\nACTION n8n: started\nPROBLEM x: failed\n")):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(text)
+            j = lambda n: os.path.join(d, n)
+            self.assertEqual(helper.watch_issues((j("issues"), j("problems"))), [{"source": "disk", "text": "undervoltage detected"}, {"source": "health", "text": "Docker is not answering"}])
+            h = helper.heal(j("last.txt"))
+            self.assertEqual((h["summary"], h["actions"], h["problems"]), ("11 of 13 containers running", ["n8n: started"], ["x: failed"]))
+            self.assertIsNone(helper.heal(j("none")))
+
     def test_reboot_is_queued(self):
         helper.handle("pi.reboot", None, self.runner)
         self.assertEqual(self.calls, [["systemctl", "--no-block", "reboot"]])

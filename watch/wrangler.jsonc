@@ -1,0 +1,9 @@
+// The outside watcher (see README.md). Nothing private here: the address to check and every key are secrets put by setup.mjs.
+{
+  "name": "homelab-watch",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "WATCH", "class_name": "Watch" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Watch"] }]
+}

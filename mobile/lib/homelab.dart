@@ -159,7 +159,7 @@ class Snapshot {
         apps = [for (final a in j['apps']) App.fromJson(a)],
         sessions = [for (final s in j['sessions']) Session.fromJson(s)],
         live = [for (final s in (j['liveSessions'] as List?) ?? const []) LiveSession.fromJson(s)],
-        alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool)],
+        alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool, detail: a['detail'] as String? ?? '')],
         memoryTrend = _numbers(j['trends']['memory']),
         tempTrend = _numbers(j['trends']['temp']),
         diskTrend = _numbers(j['trends']['disk']),
@@ -178,7 +178,7 @@ class Snapshot {
   final List<App> apps;
   final List<Session> sessions; // the projects in ~/repos, each with a session server that can be started
   final List<LiveSession> live; // every Claude session open on the Pi now; empty from older helpers
-  final List<({String text, int at, bool attention})> alerts;
+  final List<({String text, int at, bool attention, String detail})> alerts;
   final List<double> memoryTrend, tempTrend, diskTrend, loadTrend, rxTrend, txTrend; // one reading a minute, oldest first
   // Older helpers leave these out: null or empty.
   final ClaudeHi? claudeHi;
@@ -350,16 +350,32 @@ class Api {
     }
   }
 
+  /// The notification switches, and the channel and key this phone needs to receive them (web/app/api/notify).
+  Future<NotifyInfo> notifyInfo() async => NotifyInfo.fromJson(await _call('/api/notify'));
+  Future<void> notifySet(Map<String, Object> change) => _call('/api/notify', body: change);
+
   Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));
   Future<Map<String, dynamic>> action(String action, [String? target]) =>
       _call('/api/action', body: {'action': action, 'target': ?target}, timeout: const Duration(minutes: 6));
 }
 
+/// What the Pi's notification service offers (web/lib/homelab.ts NotifyInfo). ready: the outside watcher answers.
+class NotifyInfo {
+  NotifyInfo.fromJson(Map<String, dynamic> j)
+    : types = [for (final t in j['types']) (id: t['id'] as String, name: t['name'] as String, about: t['about'] as String, on: t['on'] as bool)],
+      ready = j['push']['ready'] == true,
+      topic = j['push']['topic'] as String? ?? '',
+      key = j['push']['key'] as String? ?? '';
+  final List<({String id, String name, String about, bool on})> types;
+  final bool ready;
+  final String topic, key;
+}
+
 /// One line in the notification drawer: something wrong right now ([now]), or an alert the Pi sent.
 /// Mirrors web/lib/notices.ts: the same ids, so a mark means the same thing on both.
 class Notice {
-  const Notice(this.id, this.text, {this.at, this.tone = 'info', this.now = false, this.start});
-  final String id, text;
+  const Notice(this.id, this.text, {this.at, this.tone = 'info', this.now = false, this.start, this.detail = ''});
+  final String id, text, detail;
   final int? at;
   final String tone; // bad, warn or info
   final bool now;
@@ -379,7 +395,7 @@ List<Notice> notices(Snapshot d) => [
       if (d.tempC >= 60) Notice('temp:hot', 'The Pi is hot (${d.tempC} °C)', tone: 'warn', now: true),
       if (d.diskErrors > 0) Notice('disk:${d.diskErrors}', '${d.diskErrors} disk ${d.diskErrors == 1 ? 'error' : 'errors'} since the last restart', tone: 'bad', now: true),
       if (d.backupAt != null && !d.backupOk && !d.backupRunning) Notice('backup:${d.backupAt}', 'The last backup failed', at: d.backupAt, tone: 'bad', now: true),
-      for (final a in d.alerts) Notice('alert:${a.at}:${a.text}', a.text, at: a.at, tone: a.attention ? 'warn' : 'info'),
+      for (final a in d.alerts) Notice('alert:${a.at}:${a.text}', a.text, at: a.at, tone: a.attention ? 'warn' : 'info', detail: a.detail),
     ];
 
 /// Read marks for notices that still exist, so a problem that comes back is unread again.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, hiTimes, memory, size, type App, type ClaudeHi, type Snapshot } from "./homelab";
+import { ago, hiTimes, memory, size, type App, type ClaudeHi, type Snapshot, toAlerts } from "./homelab";
 
 const app = (id: string, memMb: number, running = true): App => ({ id, name: id, state: running ? "running" : "stopped", running, memMb, port: null, protected: false });
 const snap: Snapshot = {
@@ -55,5 +55,15 @@ describe("hiTimes", () => {
   });
   it("still reads the single time of a helper from before per-account times", () => {
     expect(hiTimes({ ...base, at: "07:00" })).toBe("Every day 07:00");
+  });
+});
+
+describe("toAlerts", () => {
+  const e = (title: string, level: "bad" | "ok" | "info", tag: string, at: number) => ({ id: title, type: "apps", level, title, text: level === "bad" ? "why" : "", tag, at });
+  it("keeps a problem marked only until something newer settles it", () => {
+    const list = toAlerts([e("n8n is running again", "ok", "app:n8n", 3), e("Immich is down", "bad", "app:immich", 2), e("n8n is down", "bad", "app:n8n", 1)]);
+    expect(list.map((a) => [a.text, a.attention])).toEqual([["n8n is running again", false], ["Immich is down", true], ["n8n is down", false]]);
+    expect(list[1]).toEqual({ text: "Immich is down", at: 2, attention: true, detail: "why" });
+    expect("detail" in list[0]).toBe(false);
   });
 });

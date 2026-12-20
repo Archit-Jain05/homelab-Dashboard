@@ -22,3 +22,11 @@ export function hostOf(url: string) {
 
 /** Services whose stop is worth a line in the status sentence (file sharing may be off on purpose). */
 export const CRITICAL: Record<string, string> = { cloudflared: "the Cloudflare tunnel", docker: "Docker", ssh: "SSH" };
+
+/** Who signed in, in plain words, from the browser's own description: "Chrome on Windows", "The phone app". */
+export function device(web: boolean, agent: string) {
+  if (!web) return "The phone app";
+  const browser = /Edg\//.test(agent) ? "Edge" : /Firefox\//.test(agent) ? "Firefox" : /OPR\//.test(agent) ? "Opera" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "A browser";
+  const system = /Android/.test(agent) ? "Android" : /iPhone|iPad/.test(agent) ? "iOS" : /Windows/.test(agent) ? "Windows" : /Mac OS/.test(agent) ? "Mac" : /Linux/.test(agent) ? "Linux" : "";
+  return system ? `${browser} on ${system}` : browser;
+}

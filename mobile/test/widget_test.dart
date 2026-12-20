@@ -9,6 +9,7 @@ import 'package:homelab/homelab.dart';
 import 'package:homelab/lock.dart';
 import 'package:homelab/terminal.dart';
 import 'package:homelab/main.dart';
+import 'package:homelab/notify.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -165,6 +166,58 @@ void main() {
     expect(find.text('Reboot the Pi'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Check for updates'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
     expect(find.text('Check for updates'), findsOneWidget); // the manual update check, always shown (it says why when it can't install)
+  });
+
+  testWidgets('the alerts screen has a switch per kind of notification, and says when the server has no push', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), (_) async => {'possible': false, 'decided': false, 'on': false});
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), null));
+    final posts = <Object?>[];
+    var on = true;
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      if (r.url.path == '/api/notify') {
+        if (r.method == 'POST') {
+          posts.add(jsonDecode(r.body));
+          on = false;
+          return http.Response('{}', 200);
+        }
+        return http.Response(jsonEncode({'types': [{'id': 'backup', 'name': 'Backups', 'about': 'Each night', 'on': on}], 'push': {'ready': false, 'topic': '', 'key': 'k'}}), 200);
+      }
+      return http.Response(jsonEncode(r.url.path == '/api/snapshot' ? {...snapshot(), 'alerts': [{'text': 'Disk errors', 'at': 1800000000, 'attention': true, 'detail': '2 since the last start'}]} : {}), 200);
+    }));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alerts').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('outside watcher is not set up'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Send a test')).onPressed, isNull);
+    final row = find.widgetWithText(SwitchListTile, 'Backups');
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(row).value, isTrue);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(posts, [{'set': 'backup=off'}]);
+    expect(tester.widget<SwitchListTile>(row).value, isFalse);
+    await tester.scrollUntilVisible(find.text('2 since the last start'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Disk errors'), findsWidgets);
+  });
+
+  testWidgets('a phone joins the channel once after signing in, unless it was turned off here', (tester) async {
+    final calls = <String>[];
+    var decided = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), (c) async {
+      calls.add(c.method);
+      return c.method == 'state' ? {'possible': true, 'decided': decided, 'on': false} : true;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), null));
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async =>
+        http.Response(jsonEncode(r.url.path == '/api/notify' ? {'types': [], 'push': {'ready': true, 'topic': 'h1', 'key': 'k'}} : snapshot()), 200)));
+    await autoPush(api);
+    expect(calls, ['state', 'enable']);
+    calls.clear();
+    decided = true;
+    await autoPush(api);
+    expect(calls, ['state']);
   });
 
   testWidgets('shutting down warns first, and only a confirmed one is sent', (tester) async {

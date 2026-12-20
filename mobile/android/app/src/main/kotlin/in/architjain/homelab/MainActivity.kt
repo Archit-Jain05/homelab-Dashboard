@@ -8,10 +8,16 @@ import io.flutter.plugin.common.MethodChannel
 
 // A FragmentActivity, because Android's fingerprint sheet needs one (local_auth).
 class MainActivity : FlutterFragmentActivity() {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == Push.ASK) Push.answered()
+    }
+
     // The app hands the home-screen widget its server and read-only key ("configure"), and asks it to read again ("update").
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         Updater(engine.dartExecutor.binaryMessenger, this)   // "Check for updates" (update.dart)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "homelab/push").setMethodCallHandler { call, result -> Push.onMethod(this, call, result) }
         MethodChannel(engine.dartExecutor.binaryMessenger, "homelab/widget").setMethodCallHandler { call, result ->
             when (call.method) {
                 "configure" -> {

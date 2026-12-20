@@ -154,6 +154,7 @@ function NoticeRow({ item, read, toggle, busy, act }: { item: Notice; read: bool
           {item.tone !== "info" && <TriangleAlert size={14} strokeWidth={2} className="mt-[3px] shrink-0" role="img" aria-label={item.now ? "Problem now" : "Needs attention"} />}
           <span>{item.text}</span>
         </p>
+        {item.detail && <p className="mt-0.5 text-xs text-muted">{item.detail}</p>}
         <p className="mt-0.5 text-xs text-muted">
           {item.now ? "Now" : <span title={item.at ? when(item.at) : undefined}>{ago(item.at)}</span>}
           {!read && <span className="sr-only">, unread</span>}

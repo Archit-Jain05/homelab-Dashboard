@@ -5,7 +5,21 @@ export type App = { id: string; name: string; state: "running" | "stopped" | "un
 export type Session = { name: string; running: boolean; starting: boolean; memMb: number };
 /** A Claude Code session open on the Pi now, wherever it was started. managed: it runs inside a project's server, which already counts its memory. */
 export type LiveSession = { id: string; name: string; where: string; project: string | null; busy: boolean; startedAt: number; memMb: number; managed: boolean };
-export type Alert = { text: string; at: number; attention: boolean };
+export type Alert = { text: string; at: number; attention: boolean; detail?: string };
+/** One notification as pi/notifyd.py keeps it. */
+export type Event = { id: string; type: string; level: "bad" | "warn" | "ok" | "info"; title: string; text: string; tag: string; at: number };
+/** What the notification service offers: a switch per kind, and what a phone needs to receive them (ready: the outside watcher answers). */
+export type NotifyInfo = { types: { id: string; name: string; about: string; on: boolean }[]; push: { ready: boolean; topic: string; key: string } };
+
+/** The history as the alert lists show it, newest first. A problem needs attention only while nothing newer settled it (the same tag). */
+export function toAlerts(events: Event[]): Alert[] {
+  const settled = new Set<string>();
+  return events.slice(0, 60).map((e) => {
+    const attention = (e.level === "bad" || e.level === "warn") && !settled.has(e.tag);
+    settled.add(e.tag);
+    return { text: e.title, at: e.at, attention, ...(e.text ? { detail: e.text } : {}) };
+  });
+}
 /** One Claude account the sender says hi from, with its own daily time (null: off) and its own last run. */
 export type HiAccount = { number: number; label: string; at: string | null; lastAt: number | null; lastOk: boolean | null };
 /**

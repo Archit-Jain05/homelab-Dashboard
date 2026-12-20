@@ -1,0 +1,7 @@
+{
+  "name": "homelab-watch",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs", "dev": "wrangler dev", "setup": "node setup.mjs" },
+  "devDependencies": { "wrangler": "^4.176.0" }
+}

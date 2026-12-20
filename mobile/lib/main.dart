@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'bento.dart';
 import 'homelab.dart';
 import 'lock.dart';
+import 'notify.dart';
 import 'password_field.dart';
 import 'terminal.dart';
 import 'update_ui.dart';
@@ -103,6 +104,7 @@ class _StartState extends State<Start> {
     await _store.delete(key: 'token');
     await _store.delete(key: 'widgetKey');
     await _widgetCall('clear');
+    unawaited(pushOff()); // signed out: this phone no longer hears about the server
     setState(() => api = null);
   }
 
@@ -404,6 +406,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (tab == 4) visible ? shell.resume() : shell.pause();
   }
 
+  bool _pushed = false;
   bool _loading = false;
   bool _again = false; // a refresh was asked for while one was running: run another when it ends
 
@@ -429,6 +432,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           if (live.length > _keep) live.removeAt(0);
         });
         unawaited(_feedWidget());
+        if (!_pushed) unawaited(autoPush(widget.api)); // once per start
+        _pushed = true;
       }
     } on LoggedOut {
       widget.onSignOut();
@@ -876,6 +881,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
+                if (n.detail.isNotEmpty) Text(n.detail, style: small),
                 const SizedBox(height: 2),
                 Text(n.now ? 'Now' : ago(n.at), style: small, semanticsLabel: '${n.now ? 'Now' : ago(n.at)}${isRead ? '' : ', unread'}'),
                 if (n.start != null) ...[const SizedBox(height: 8), _small('Start', LucideIcons.play, 'app.start ${n.start}', () => _act('app.start', n.start), n.text.split(' is ').first)],
@@ -1658,7 +1664,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     );
   }
 
-  Widget _alertsTile(Iterable<({String text, int at, bool attention})> alerts) =>
+  Widget _alertsTile(Iterable<({String text, int at, bool attention, String detail})> alerts) =>
       _list([for (final a in alerts) _alertRow(a)], empty: const Text('No alerts in the last 14 days.', style: TextStyle(color: muted)));
 
   /// Links to the sites that run the rest of the setup, by group. Plain Lucide marks: no icons fetched from them.
@@ -1941,12 +1947,22 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       // a list of sentences reads best at a sentence's width, not across a tablet
       Align(
         alignment: Alignment.topLeft,
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: _alertsTile(d.alerts)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              NotifySettings(api: widget.api, say: _say),
+              const SizedBox(height: 14),
+              _alertsTile(d.alerts),
+            ],
+          ),
+        ),
       ),
     ];
   }
 
-  Widget _alertRow(({String text, int at, bool attention}) a) => Padding(
+  Widget _alertRow(({String text, int at, bool attention, String detail}) a) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1956,7 +1972,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           child: a.attention ? const Icon(LucideIcons.triangleAlert, size: 16, color: warn, semanticLabel: 'Worth a look') : const Icon(LucideIcons.bell, size: 16, color: muted),
         ),
         Expanded(
-          child: Text(a.text, style: TextStyle(color: a.attention ? warn : ink, height: 1.35)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(a.text, style: TextStyle(color: a.attention ? warn : ink, height: 1.35)),
+              if (a.detail.isNotEmpty) Text(a.detail, style: small),
+            ],
+          ),
         ),
         const SizedBox(width: 10),
         Text(ago(a.at), style: small),

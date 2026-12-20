@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostOf, loadPct, rate } from "./format";
+import { hostOf, loadPct, rate, device } from "./format";
 import { groupPortals, PORTALS } from "./portals";
 
 describe("format", () => {
@@ -26,5 +26,14 @@ describe("format", () => {
     expect(g.map((x) => x.group)).toEqual(["Network", "Cloud", "Code"]);
     expect(g.flatMap((x) => x.items)).toHaveLength(PORTALS.length);
     expect(groupPortals([])).toEqual([]);
+  });
+});
+
+describe("device", () => {
+  it("names the browser and system, or the phone app", () => {
+    expect(device(true, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0")).toBe("Edge on Windows");
+    expect(device(true, "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36")).toBe("Chrome on Android");
+    expect(device(true, "curl/8")).toBe("A browser");
+    expect(device(false, "Dart/3.12 (dart:io)")).toBe("The phone app");
   });
 });

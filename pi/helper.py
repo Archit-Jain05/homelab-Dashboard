@@ -292,6 +292,21 @@ def backup():
     return {"at": int(at) if at else None, "ok": bool(lines) and not failed, "running": running}
 
 
+def watch_issues(folders=("/var/lib/pi-fswatch/issues", "/var/lib/pi-health/problems")):
+    """What the Pi's own disk/power and health watchers say is wrong right now, one sentence each (empty: all well)."""
+    disk, health = ([l.strip() for l in read(f).splitlines() if l.strip()][:10] for f in folders)
+    return [{"source": "disk", "text": l[:300]} for l in disk] + [{"source": "health", "text": l.partition("|")[2][:300] or l[:300]} for l in health]
+
+
+def heal(path="/var/lib/pi-heal/last.txt"):
+    """The last self-repair (pi-heal): when it ended, what it did and what is still wrong."""
+    lines = read(path).splitlines()
+    if len(lines) < 2:
+        return None
+    pick = lambda word: [l[len(word) + 1:][:300] for l in lines[2:] if l.startswith(word + " ")][:8]
+    return {"at": int(os.path.getmtime(path)), "summary": lines[1][:100], "actions": pick("ACTION"), "problems": pick("PROBLEM")}
+
+
 def temperature():
     return int(read("/sys/class/thermal/thermal_zone0/temp", "0") or 0) // 1000
 
@@ -346,8 +361,13 @@ def reading():
             "load": load()[0], "rxBps": rx, "txBps": tx}
 
 
+by_hand = set()  # apps stopped from the dashboard since they last ran: not a fault, so no alert
+
+
 def snapshot():
     r, apps, ses, live = reading(), group_apps(containers()), sessions(), live_sessions()
+    for a in apps:
+        a["byHand"] = a["id"] in by_hand
     used = r["totalMb"] - r["freeMb"]
     listed = sum(a["memMb"] for a in apps) + sum(s["memMb"] for s in ses) + sum(s["memMb"] for s in live if not s["managed"])
     errors = len(re.findall(r"I/O error|EXT4-fs error|usb [0-9.-]+: reset", run(["dmesg"])[1]))
@@ -355,6 +375,7 @@ def snapshot():
     uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
     return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
             "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "liveSessions": live, "alerts": alerts(), "claudeHi": claude_hi(),
+            "issues": watch_issues(), "heal": heal(), "bootId": read("/proc/sys/kernel/random/boot_id").strip(), "freeMb": r["freeMb"],
             "host": host(), "services": services(), "net": {"rxBps": r["rxBps"], "txBps": r["txBps"]},
             "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend],
                        "load": [t.get("load", 0) for t in trend], "rx": [t.get("rxBps", 0) for t in trend], "tx": [t.get("txBps", 0) for t in trend]}}
@@ -411,6 +432,8 @@ def handle(action, target=None, runner=run):
         if target in PROTECTED and verb != "start":
             raise ValueError("this app keeps the dashboard reachable and cannot be stopped from here")
         code, out, err = runner(["docker", verb, target] if alone[target] else ["docker", "compose", "-p", target, verb], 300)
+        if not code:
+            (by_hand.add if verb == "stop" else by_hand.discard)(target)
     elif action in ("session.start", "session.stop"):
         if target not in repos():
             raise ValueError("unknown project")

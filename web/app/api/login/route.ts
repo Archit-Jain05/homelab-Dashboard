@@ -1,4 +1,6 @@
 import { checkPassword, failed, LIVE_MS, loadAuth, locked, makeToken, sessionCookie } from "@/lib/server/auth";
+import { notify } from "@/lib/server/helper";
+import { device } from "@/lib/format";
 import { clearFails, LOCK_AFTER, passwordFailed, passwordLocked, secondFactorOk } from "@/lib/server/totp";
 
 /** Whether the login is locked (the authenticator is on and the last LOCK_AFTER passwords were wrong), so the page asks
@@ -30,6 +32,7 @@ export async function POST(req: Request) {
     }
     if (!checkPassword(auth, password)) {
       const nowLocked = passwordFailed(auth);
+      if (nowLocked) void notify("lockout").catch(() => {});
       return Response.json({ error: nowLocked ? LOCKED : "Wrong password", locked: nowLocked }, { status: 401 });
     }
     clearFails();
@@ -40,6 +43,7 @@ export async function POST(req: Request) {
       return Response.json({ error: "Wrong password" }, { status: 401 });
     }
   }
+  void notify("login", device(body?.client === "web", req.headers.get("user-agent") ?? "")).catch(() => {}); // never holds up or fails a login
   // No Secure flag: the dashboard is plain HTTP inside the encrypted Tailscale network.
   const headers = { "set-cookie": sessionCookie(makeToken(auth, Date.now(), LIVE_MS)) };
   // The web page keeps only the short cookie its open page renews; the phone app gets a 30-day token.

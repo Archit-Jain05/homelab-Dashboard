@@ -15,6 +15,7 @@ chown -R root:root $dest/web.new && chmod -R u=rwX,go=rX $dest/web.new
 rm -rf $dest/web.old && { [[ -d $dest/web ]] && mv $dest/web $dest/web.old || true; } && mv $dest/web.new $dest/web
 install -m 755 "$here/helper.py" $dest/helper.py
 install -m 755 "$here/userd.py" $dest/userd.py
+install -m 755 "$here/notifyd.py" $dest/notifyd.py
 install -m 755 "$here/homelab-dash" /usr/local/bin/homelab-dash
 install -d -m 750 -g homelab-dash /etc/homelab-dash
 printf 'HOSTNAME=%s\nPORT=%s\n' "$bind" "$port" > /etc/homelab-dash/web.env
@@ -51,6 +52,36 @@ RuntimeDirectory=homelab-dash-user
 RuntimeDirectoryMode=0750
 Restart=always
 RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+U
+# Phone notifications: an unprivileged service that watches the helper's readings. Its address and key for the outside watcher
+# come from watch/setup.mjs; without them it only keeps the history the dashboard shows.
+python3 -c 'import cryptography' 2>/dev/null || apt-get install -y python3-cryptography
+cat > /etc/systemd/system/homelab-dash-notify.service <<'U'
+[Unit]
+Description=homelab dashboard notifications (unprivileged)
+After=network-online.target docker.service homelab-dash-helper.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-/home/archit/.config/homelab-dash/notify.env
+ExecStart=/usr/bin/python3 -u /opt/homelab-dash/notifyd.py
+DynamicUser=yes
+SupplementaryGroups=homelab-dash
+StateDirectory=homelab-dash-notify
+StateDirectoryMode=0700
+RuntimeDirectory=homelab-dash-notify
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+Restart=always
+RestartSec=10
+Nice=5
 
 [Install]
 WantedBy=multi-user.target
@@ -115,8 +146,8 @@ U
 runuser -u archit -- env XDG_RUNTIME_DIR=/run/user/1000 systemctl --user daemon-reload || true
 
 systemctl daemon-reload
-systemctl enable homelab-dash-helper homelab-dash-user homelab-dash-web >/dev/null 2>&1
-systemctl restart homelab-dash-helper homelab-dash-user homelab-dash-web
+systemctl enable homelab-dash-helper homelab-dash-user homelab-dash-notify homelab-dash-web >/dev/null 2>&1
+systemctl restart homelab-dash-helper homelab-dash-user homelab-dash-notify homelab-dash-web
 sleep 6
-for u in homelab-dash-helper homelab-dash-user homelab-dash-web; do echo "$u: $(systemctl is-active $u)"; done
+for u in homelab-dash-helper homelab-dash-user homelab-dash-notify homelab-dash-web; do echo "$u: $(systemctl is-active $u)"; done
 echo "address: http://$bind:$port   password set: $([[ -f /etc/homelab-dash/auth.json ]] && echo yes || echo 'NO, run: sudo homelab-dash password')"

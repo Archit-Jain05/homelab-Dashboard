@@ -2,7 +2,7 @@ import { memory, type Snapshot } from "./homelab";
 import { CRITICAL } from "./format";
 
 /** One line in the notification drawer: something wrong right now (`now`), or an alert the Pi sent. */
-export type Notice = { id: string; text: string; at: number | null; tone: "warn" | "bad" | "info"; now: boolean; start?: string };
+export type Notice = { id: string; text: string; at: number | null; tone: "warn" | "bad" | "info"; now: boolean; start?: string; detail?: string };
 
 /** Problems now (newest state of the Pi) first, then the Pi's alerts as they come (newest first). The id names the
  *  problem, so marking "X is stopped" read lasts while it stays stopped; if it clears and comes back, it's unread again. */
@@ -15,7 +15,7 @@ export function notices(d: Snapshot): Notice[] {
   if (d.tempC >= 60) now.push({ id: "temp:hot", text: `The Pi is hot (${d.tempC} °C)`, at: null, tone: "warn", now: true });
   if (d.diskErrors) now.push({ id: `disk:${d.diskErrors}`, text: `${d.diskErrors} disk ${d.diskErrors === 1 ? "error" : "errors"} since the last restart`, at: null, tone: "bad", now: true });
   if (d.backup.at && !d.backup.ok && !d.backup.running) now.push({ id: `backup:${d.backup.at}`, text: "The last backup failed", at: d.backup.at, tone: "bad", now: true });
-  const sent = d.alerts.map((a): Notice => ({ id: `alert:${a.at}:${a.text}`, text: a.text, at: a.at, tone: a.attention ? "warn" : "info", now: false }));
+  const sent = d.alerts.map((a): Notice => ({ id: `alert:${a.at}:${a.text}`, text: a.text, at: a.at, tone: a.attention ? "warn" : "info", now: false, ...(a.detail ? { detail: a.detail } : {}) }));
   return [...now, ...sent];
 }
 

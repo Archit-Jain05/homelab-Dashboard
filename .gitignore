@@ -11,3 +11,7 @@ dist/
 __pycache__/
 *.pyc
 pi/apps-site/releases.json
+.wrangler/
+.dev.vars
+google-services.json
+*firebase-adminsdk*.json
