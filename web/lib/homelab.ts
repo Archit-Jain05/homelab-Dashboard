@@ -59,7 +59,7 @@ export type Host = { name: string; kernel: string; os: string; model: string; cp
 /** The Pi's fan: running now, how it is set, and the temperatures auto switches at. A fan held off still comes on at `high`. */
 export type Fan = { on: boolean; mode: FanMode; high: number; low: number };
 export type FanMode = "auto" | "on" | "off";
-export const fanNote = (f: Fan) => (f.mode === "on" ? "Kept on until you change it" : f.mode === "off" ? `Kept off, but comes on at ${f.high} °C` : `On at ${f.high} °C, off at ${f.low} °C`);
+export const fanNote = (f: Fan) => (f.mode === "on" ? "Kept on until you change it" : f.mode === "off" ? `Kept off, but comes on at ${f.high} °C` : `On at ${f.high} °C, off at ${f.low} °C`);
 export type Service = { name: string; active: boolean }; // a systemd unit on the Pi (cloudflared, docker, ssh, smbd)
 export type Portal = { id: string; name: string; url: string; group: string }; // a management site (Cloudflare, Vercel, ...)
 

@@ -3,6 +3,8 @@ import net from "node:net";
 
 export const helper = <T>(action: string, target?: string, timeoutMs = 320_000) => ask<T>(process.env.HELPER_SOCKET ?? "/run/homelab-dash/helper.sock", "the Pi helper", action, target, timeoutMs);
 
+// When one of these fails, the routes answer 500, never 502: on the public address Cloudflare swaps a 502 for its own page,
+// and the reason would be lost.
 /** pi/notifyd.py: the notification history, its switches and what a phone needs to receive them. Same one-line protocol. */
 export const notify = <T>(action: string, target?: string, timeoutMs = 20_000) => ask<T>(process.env.NOTIFY_SOCKET ?? "/run/homelab-dash-notify/notify.sock", "the notification service", action, target, timeoutMs);
 

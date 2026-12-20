@@ -12,6 +12,6 @@ export async function GET(req: Request) {
     // the notification history has the whole story; without it (service down, first hours) the watchers' own stamps stay
     return Response.json({ ...snap, ...(history?.events.length ? { alerts: toAlerts(history.events) } : {}), portals: PORTALS });
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return Response.json({ error: (e as Error).message }, { status: 500 });
   }
 }

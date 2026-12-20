@@ -14,6 +14,6 @@ export async function GET(req: Request) {
     const snap = (await helper("snapshot", undefined, 40_000)) as Snapshot;
     return Response.json(widgetSummary(snap), { headers: { "cache-control": "no-store" } });
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return Response.json({ error: (e as Error).message }, { status: 500 });
   }
 }

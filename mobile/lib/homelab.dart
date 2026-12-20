@@ -367,7 +367,7 @@ class Fan {
   final bool on;
   final String mode; // auto, on or off
   final int high, low;
-  String get note => switch (mode) { 'on' => 'Kept on until you change it', 'off' => 'Kept off, but comes on at $high °C', _ => 'On at $high °C, off at $low °C' };
+  String get note => switch (mode) { 'on' => 'Kept on until you change it', 'off' => 'Kept off, but comes on at $high °C', _ => 'On at $high °C, off at $low °C' };
 }
 
 /// What the Pi's notification service offers (web/lib/homelab.ts NotifyInfo). ready: the outside watcher answers.

@@ -17,6 +17,6 @@ export async function POST(req: Request) {
   try {
     return Response.json((await helper(body.action, body.target)) ?? {});
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return Response.json({ error: (e as Error).message }, { status: 500 });
   }
 }

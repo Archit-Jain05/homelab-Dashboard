@@ -332,7 +332,7 @@ void main() {
     }));
     await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () {}, every: const Duration(hours: 1))));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('On at 65 °C, off at 40 °C'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('On at 65 °C, off at 40 °C'), 200, scrollable: find.byType(Scrollable).first);
     final button = find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('On'));
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();

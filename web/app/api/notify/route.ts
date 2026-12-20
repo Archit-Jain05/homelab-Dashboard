@@ -3,7 +3,7 @@ import { notify } from "@/lib/server/helper";
 import type { NotifyInfo } from "@/lib/homelab";
 
 export const dynamic = "force-dynamic";
-const fail = (e: unknown) => Response.json({ error: (e as Error).message }, { status: 502 });
+const fail = (e: unknown) => Response.json({ error: (e as Error).message }, { status: 500 });
 
 /** The switches, and for the phone app (a token, not the browser's cookie) the channel and the key that opens the sealed texts. */
 export async function GET(req: Request) {

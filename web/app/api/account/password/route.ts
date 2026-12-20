@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   try {
     await helper("auth.password", `${salt}:${hash}`);
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 502 });
+    return Response.json({ error: (e as Error).message }, { status: 500 });
   }
   return Response.json({}, { headers: { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0` } });
 }

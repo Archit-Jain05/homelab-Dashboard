@@ -19,10 +19,10 @@ async function handle(req: Request, { params }: { params: Promise<{ path: string
   const body = req.body ? Readable.fromWeb(req.body as Parameters<typeof Readable.fromWeb>[0]) : undefined;
 
   const reply = await userd(req.method, `/${path}${url.search}`, headers, body).catch((e: Error) => e);
-  if (reply instanceof Error) return refuse(reply.message, 502);
+  if (reply instanceof Error) return refuse(reply.message, 500);
   req.signal.addEventListener("abort", () => reply.destroy()); // closing the tab closes the shell
 
-  const status = reply.statusCode ?? 502;
+  const status = reply.statusCode ?? 500;
   const out = new Headers({ "cache-control": "no-store, no-transform", "x-content-type-options": "nosniff" }); // no-transform: pass bytes through uncompressed, so lengths stay true
 
   if (path === "unlock" && status === 200) {
