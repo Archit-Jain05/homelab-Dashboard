@@ -423,6 +423,8 @@ def handle(action, target=None, runner=run):
         code, out, err = runner(["systemctl", "start", "--no-block", "pi-backup"], 30)
     elif action == "pi.reboot":   # queued, so the answer gets back before the network goes
         code, out, err = runner(["systemctl", "--no-block", "reboot"], 30)
+    elif action == "pi.shutdown":   # queued too. Nothing here can switch the Pi back on: its power has to be unplugged and plugged in
+        code, out, err = runner(["systemctl", "--no-block", "poweroff"], 30)
     elif action == "auth.password":
         set_password(target)
         code, out, err = 0, "", ""

@@ -166,6 +166,10 @@ class Actions(unittest.TestCase):
         helper.handle("pi.reboot", None, self.runner)
         self.assertEqual(self.calls, [["systemctl", "--no-block", "reboot"]])
 
+    def test_shutdown_is_queued_and_powers_off(self):
+        helper.handle("pi.shutdown", None, self.runner)
+        self.assertEqual(self.calls, [["systemctl", "--no-block", "poweroff"]])
+
     def test_tailscale_cannot_be_stopped(self):
         self.refuse("app.stop", "tailscale")
         self.refuse("app.restart", "tailscale")

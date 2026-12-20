@@ -474,15 +474,16 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   /// Stopping and restarting interrupt something, so they are confirmed first.
-  Future<void> _act(String action, [String? target, String? confirm]) async {
+  Future<void> _act(String action, [String? target, String? confirm, String? warning]) async {
     if (confirm != null) {
       final yes = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: Text('$confirm?'),
+          content: warning == null ? null : Text(warning),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(confirm.split(' ').first)),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(confirm.startsWith('Shut down') ? 'Shut down' : confirm.split(' ').first)),
           ],
         ),
       );
@@ -898,7 +899,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     );
   }
 
-  /// Account (password, authenticator), the server (facts, its web pages, reboot) and signing out.
+  /// Account (password, authenticator), the server (facts, its web pages, reboot, shutdown) and signing out.
   Widget _accountPanel(Snapshot d) {
     final h = d.host;
     Widget fact(String k, String v, {bool code = false}) => Padding(
@@ -1011,7 +1012,38 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    _small('Reboot', LucideIcons.power, 'pi.reboot ', () => _act('pi.reboot', null, 'Reboot the Pi'), 'the Pi'),
+                    _small('Reboot', LucideIcons.rotateCw, 'pi.reboot ', () => _act('pi.reboot', null, 'Reboot the Pi'), 'the Pi'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Tile(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Shut down the Pi'),
+                          SizedBox(height: 2),
+                          Text('Everything goes offline until someone replugs its power.', style: small),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _small(
+                      'Shut down',
+                      LucideIcons.power,
+                      'pi.shutdown ',
+                      () => _act(
+                        'pi.shutdown',
+                        null,
+                        'Shut down the Pi',
+                        'Every app and this dashboard go offline. You can\'t turn it back on from here: someone has to unplug its power and plug it back in.',
+                      ),
+                      'the Pi',
+                    ),
                   ],
                 ),
               ),

@@ -167,6 +167,34 @@ void main() {
     expect(find.text('Check for updates'), findsOneWidget); // the manual update check, always shown (it says why when it can't install)
   });
 
+  testWidgets('shutting down warns first, and only a confirmed one is sent', (tester) async {
+    final actions = <Object?>[];
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      if (r.url.path == '/api/action') actions.add(jsonDecode(r.body));
+      return http.Response(jsonEncode(r.url.path == '/api/snapshot' ? snapshot() : {}), 200);
+    }));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Account and server'));
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(OutlinedButton, 'Shut down');
+    await tester.scrollUntilVisible(button, 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Shut down the Pi?'), findsOneWidget);
+    expect(find.textContaining('unplug its power'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Shut down'));
+    await tester.pumpAndSettle();
+    expect((actions.single as Map)['action'], 'pi.shutdown');
+  });
+
   testWidgets('starting a session sends the action', (tester) async {
     final actions = <Object?>[];
     final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {

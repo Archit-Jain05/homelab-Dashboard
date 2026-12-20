@@ -2,7 +2,7 @@
 
 import PasswordInput from "@/components/PasswordInput";
 import Link from "next/link";
-import { CircleUserRound, KeyRound, LoaderCircle, LogOut, Power } from "lucide-react";
+import { CircleUserRound, KeyRound, LoaderCircle, LogOut, Power, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useHomelab } from "./Data";
 import { Sheet } from "./Notifications";
@@ -25,7 +25,7 @@ export function AccountButton({ a }: { a: AccountState }) {
   );
 }
 
-/** Account (password, authenticator), the server (facts, shortcuts, reboot) and signing out. */
+/** Account (password, authenticator), the server (facts, shortcuts, reboot, shutdown) and signing out. */
 export function AccountDrawer({ a }: { a: AccountState }) {
   const { data, logout } = useHomelab();
   const [info, setInfo] = useState<{ totp: boolean; backupLeft: number } | null>(null);
@@ -155,7 +155,14 @@ export function AccountDrawer({ a }: { a: AccountState }) {
               <p>Reboot the Pi</p>
               <p className="text-xs text-muted">Every app stops and starts again. The dashboard is back in about two minutes.</p>
             </div>
-            <Control action="pi.reboot" target="" verb="Reboot" name="the Pi" icon={Power} text />
+            <Control action="pi.reboot" target="" verb="Reboot" name="the Pi" icon={RotateCw} text />
+          </div>
+          <div data-slot className="mt-2 flex items-center gap-3 rounded-2xl border border-line p-3">
+            <div className="min-w-0 flex-1">
+              <p>Shut down the Pi</p>
+              <p className="text-xs text-muted">Everything goes offline. To start it again, someone has to unplug its power and plug it back in.</p>
+            </div>
+            <Control action="pi.shutdown" target="" verb="Shut down" name="the Pi" icon={Power} text />
           </div>
         </section>
       </div>
