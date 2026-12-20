@@ -197,6 +197,8 @@ class Notifier:
             self.data.setdefault(k, v)
         self.saved, self.linked, self.misses, self.born, self.sending = None, False, 0, time.monotonic(), threading.Lock()
 
+    unsaved = False   # the last save failed
+
     def clock_ok(self):
         """The Pi has no battery clock: it boots with an old date until the network sets it. Until the time is past the last one
         seen here (kept hourly), nothing is judged or sent; after 10 minutes without a network, go on anyway."""
@@ -212,11 +214,17 @@ class Notifier:
             text = json.dumps(self.data)
             if text == self.saved:
                 return
-            fd = os.open(self.path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                f.write(text); f.flush(); os.fsync(f.fileno())   # a power cut must not lose the key the phones hold
-            os.replace(self.path + ".tmp", self.path)
-            self.saved = text
+            try:
+                fd = os.open(self.path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as f:
+                    f.write(text); f.flush(); os.fsync(f.fileno())   # a power cut must not lose the key the phones hold
+                os.replace(self.path + ".tmp", self.path)
+                self.saved, self.unsaved = text, False
+            except OSError as e:   # go on from memory: this is when someone has to be told
+                print(f"save: {e}", flush=True)
+                if not self.unsaved:
+                    self.unsaved = True
+                    self.add(event("disk", "bad", "The Pi can't write to its disk", "It may have been unplugged or lost power. Apps will stop working.", "disk:write", self.clock()))
 
     def add(self, ev):
         with self.lock:
@@ -293,6 +301,10 @@ class Notifier:
                 self.data["mute"] = sorted(set(self.data["mute"]) - {kind} | ({kind} if to == "off" else set()))
                 self.save(); self.wake.set()
                 return {}
+            if action == "rekey":   # the password was changed: only phones that sign in again get the new key
+                self.data["key"] = base64.b64encode(secrets.token_bytes(32)).decode()
+                self.save()
+                return {}
             if action == "test":
                 if not WATCH_URL:
                     raise RuntimeError("Phone notifications are not set up on the Pi yet")
@@ -328,7 +340,10 @@ class Notifier:
             if self.clock_ok():
                 if time.monotonic() - looked > EVERY - 5:   # a wake-up to send something is not a reading
                     looked = time.monotonic()
-                    self.look()
+                    try:
+                        self.look()
+                    except Exception as e:   # never stop telling the watcher and the phones
+                        print(f"look: {e}", flush=True)
                 if time.monotonic() - beaten > 55:
                     try:
                         self.beat()

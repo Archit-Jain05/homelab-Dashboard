@@ -1,6 +1,9 @@
 import { randomBytes, scryptSync } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { authorize, checkPassword, COOKIE, failed, hashPassword, LIVE_MS, locked, makeToken, makeWidgetKey, sameOrigin, sessionCookie, validToken, validWidgetKey } from "./auth";
+import { authorize, checkPassword, COOKIE, failed, hashPassword, LIVE_MS, loadAuth, locked, makeToken, makeWidgetKey, sameOrigin, sessionCookie, validToken, validWidgetKey } from "./auth";
 
 const salt = randomBytes(16);
 const auth = {
@@ -11,6 +14,19 @@ const auth = {
 const req = (headers: Record<string, string>) => new Request("http://pi/api", { headers });
 
 describe("auth", () => {
+  it("a file that can't be read is not a logout, a missing one is", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hd-"));
+    const file = join(dir, "auth.json");
+    expect(loadAuth(file)).toBe(null);
+    expect(() => loadAuth(dir)).toThrow(); // a folder: any error but "not there"
+    writeFileSync(file, JSON.stringify(auth));
+    expect(loadAuth(file)).toEqual(auth);
+    expect(loadAuth(dir)).toEqual(auth); // as it was last read
+    writeFileSync(file, "\0\0");
+    expect(loadAuth(file)).toEqual(auth);
+    rmSync(dir, { recursive: true });
+    expect(loadAuth(file)).toBe(null);
+  });
   it("accepts only the right password", () => {
     expect(checkPassword(auth, "correct horse battery")).toBe(true);
     expect(checkPassword(auth, "correct horse")).toBe(false);

@@ -176,6 +176,25 @@ class Sending(unittest.TestCase):
         self.t = NOW + 60
         self.assertTrue(n.clock_ok())
 
+    def test_a_dead_disk_is_told_once_and_stops_nothing(self):
+        path, self.n.path = self.n.path, os.path.join(self.dir.name, "gone", "state.json")
+        for _ in range(3):
+            self.t += 30
+            self.n.look()
+        self.n.send()
+        self.assertEqual([e["title"] for e in self.opened()], ["The Pi can't write to its disk"])
+        self.n.beat()
+        self.assertEqual(self.sent[-1][0], "/beat")
+        self.n.path = path
+        self.n.look()
+        self.assertTrue(os.path.exists(path))
+
+    def test_a_new_password_means_a_new_key(self):
+        old = self.n.data["key"]
+        self.n.handle("rekey")
+        self.assertNotEqual(self.n.data["key"], old)
+        self.assertEqual(self.make().data["key"], self.n.data["key"])
+
     def test_a_stuck_helper_is_told_and_its_return(self):
         self.n.read = mock.Mock(side_effect=OSError("stuck"))
         for _ in range(12):

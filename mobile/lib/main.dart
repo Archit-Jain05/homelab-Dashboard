@@ -109,11 +109,18 @@ class _StartState extends State<Start> {
     setState(() => api = null);
   }
 
+  /// The server asked for the password again (30 days are over, or it was changed). Nobody chose to leave: the notifications and
+  /// the home-screen widget go on.
+  Future<void> _expired() async {
+    await _store.delete(key: 'token');
+    setState(() => api = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!ready) return const Scaffold();
     final current = api;
-    return current == null ? SignIn(server: server, access: access, onSignedIn: _signedIn) : Dashboard(api: current, onSignOut: _signOut);
+    return current == null ? SignIn(server: server, access: access, onSignedIn: _signedIn) : Dashboard(api: current, onSignOut: _signOut, onExpired: _expired);
   }
 }
 
@@ -343,9 +350,10 @@ Map<String, Color> _colours(List<App> apps) {
 const _keep = 72;
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.api, required this.onSignOut, this.every = const Duration(seconds: 5)});
+  const Dashboard({super.key, required this.api, required this.onSignOut, this.onExpired, this.every = const Duration(seconds: 5)});
   final Api api;
   final VoidCallback onSignOut;
+  final VoidCallback? onExpired; // the server no longer takes this phone's token; without it, like signing out
   final Duration every;
 
   @override
@@ -444,7 +452,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         _pushed = true;
       }
     } on LoggedOut {
-      widget.onSignOut();
+      (widget.onExpired ?? widget.onSignOut)();
     } on ServerDown catch (e) {
       if (mounted) {
         setState(() {
@@ -508,7 +516,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       await widget.api.action(action, target);
       await _refresh();
     } on LoggedOut {
-      widget.onSignOut();
+      (widget.onExpired ?? widget.onSignOut)();
     } on ApiError catch (e) {
       if (mounted) _say(e.message);
     } finally {
@@ -536,7 +544,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ),
       );
     } on LoggedOut {
-      widget.onSignOut();
+      (widget.onExpired ?? widget.onSignOut)();
     } on ApiError catch (e) {
       if (mounted) _say(e.message);
     }

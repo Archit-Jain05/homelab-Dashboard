@@ -1,5 +1,5 @@
 import { authorize, checkPassword, COOKIE, failed, hashPassword, loadAuth, locked, sameOrigin } from "@/lib/server/auth";
-import { helper } from "@/lib/server/helper";
+import { helper, notify } from "@/lib/server/helper";
 import { secondFactorOk } from "@/lib/server/totp";
 
 /** Change the dashboard password: the current one (and an authenticator code when that's on) first. The helper stores
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   const { salt, hash } = hashPassword(next);
   try {
     await helper("auth.password", `${salt}:${hash}`);
+    await notify("rekey").catch(() => {}); // phones that are signed out by this can't read later notifications
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

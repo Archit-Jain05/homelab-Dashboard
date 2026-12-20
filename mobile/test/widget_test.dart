@@ -414,6 +414,16 @@ void main() {
     await tester.pump(const Duration(minutes: 2));
   });
 
+  testWidgets('a token that ran out asks for the password again, but is not signing out', (tester) async {
+    final calls = <String>[];
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async => http.Response('{"error":"Log in first"}', 401)));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () => calls.add('out'), onExpired: () => calls.add('expired'), every: const Duration(hours: 1))));
+    await tester.pump(); // not settle: the spinner turns until the sign-in screen replaces it
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(const SizedBox());
+    expect(calls, ['expired']);
+  });
+
   testWidgets('starting a session sends the action', (tester) async {
     final actions = <Object?>[];
     final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {

@@ -11,11 +11,15 @@ export const LIVE_MS = 3 * 60_000;
 // `secret`: every login ends) leaves the desktop, lock-screen and phone widgets working; older files use `secret`.
 type Auth = { salt: string; hash: string; secret: string; wsecret?: string; totp?: string; backup?: string[] };
 
+let known: Auth | null = null; // as last read
 export function loadAuth(file = process.env.AUTH_FILE ?? "/etc/homelab-dash/auth.json"): Auth | null {
   try {
-    return JSON.parse(readFileSync(/*turbopackIgnore: true*/ file, "utf8"));
-  } catch {
-    return null; // no password set yet: nobody can log in
+    return (known = JSON.parse(readFileSync(/*turbopackIgnore: true*/ file, "utf8")));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return (known = null); // no password set yet: nobody can log in
+    // The disk is failing. That says nothing about who is logged in: a "no" here once signed every phone out.
+    if (known) return known;
+    throw e;
   }
 }
 
