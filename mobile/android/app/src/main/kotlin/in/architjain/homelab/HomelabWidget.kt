@@ -26,7 +26,25 @@ class HomelabWidget : AppWidgetProvider() {
         val pending = goAsync()
         thread {
             try {
-                val views = render(context, fetch(context))
+                // the last reading first: after an app update or a restart Android shows the empty layout until told otherwise
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val last = prefs.getString("last", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                val lastAt = prefs.getString("lastAt", "") ?: ""
+                if (last != null) render(context, Result.Ok(last), lastAt).let { v -> ids.forEach { manager.updateAppWidget(it, v) } }
+                var result = fetch(context)
+                if (result == Result.Down) { // one missed read happens (the phone just woke up): try again before saying so
+                    Thread.sleep(2000)
+                    result = fetch(context)
+                }
+                val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                if (result is Result.Ok) prefs.edit().putString("last", result.json.toString()).putString("lastAt", now).apply()
+                val views = if (result == Result.Down && last != null) {
+                    // keep the numbers, and say they are old
+                    render(context, Result.Ok(last), lastAt).apply {
+                        setTextColor(R.id.dot, MUTED)
+                        setTextViewText(R.id.updated, "No answer at $now  ·  showing $lastAt")
+                    }
+                } else render(context, result, now)
                 ids.forEach { manager.updateAppWidget(it, views) }
             } finally {
                 pending.finish()
@@ -72,7 +90,7 @@ class HomelabWidget : AppWidgetProvider() {
             return try {
                 val c = URL("$server/api/widget").openConnection() as HttpURLConnection
                 c.connectTimeout = 8000
-                c.readTimeout = 45000
+                c.readTimeout = 20000 // two tries must fit in the minute Android gives a widget
                 c.setRequestProperty("Authorization", "Bearer $key")
                 val accessId = prefs.getString("accessId", "") ?: ""
                 val accessSecret = prefs.getString("accessSecret", "") ?: ""
@@ -94,11 +112,10 @@ class HomelabWidget : AppWidgetProvider() {
             }
         }
 
-        private fun render(context: Context, result: Result): RemoteViews {
+        private fun render(context: Context, result: Result, time: String): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.homelab_widget)
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
             if (open != null) v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             when (result) {
                 is Result.Ok -> fill(v, result.json, time)
                 else -> {
