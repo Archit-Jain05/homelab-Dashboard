@@ -329,7 +329,9 @@ def set_fan(mode, wait=4.0):
     if not fan():
         raise RuntimeError("The fan service is not running on the Pi")
     command = f"{mode} {time.time_ns()}"
-    os.makedirs(os.path.dirname(FAN_COMMAND), mode=0o755, exist_ok=True)
+    folder = os.path.dirname(FAN_COMMAND)
+    os.makedirs(folder, exist_ok=True)
+    os.chmod(folder, 0o755)   # main() sets a strict umask for the socket, and the fan script runs as the login user
     with open(FAN_COMMAND + ".tmp", "w") as f:
         f.write(command)
     os.chmod(FAN_COMMAND + ".tmp", 0o644)

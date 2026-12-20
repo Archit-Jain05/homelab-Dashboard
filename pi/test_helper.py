@@ -199,9 +199,12 @@ class Actions(unittest.TestCase):
                     helper.handle("fan.set", bad, self.runner)
             with self.assertRaisesRegex(RuntimeError, "did not answer"):
                 helper.set_fan("on", wait=0.2)
+            before = os.umask(0o117)   # as in main()
+            self.addCleanup(os.umask, before)
             with mock.patch.object(helper.time, "sleep", lambda _: says(on=True, mode="on", command=helper.read(helper.FAN_COMMAND))):
                 helper.handle("fan.set", "on", self.runner)
             self.assertEqual((helper.fan()["on"], helper.fan()["mode"]), (True, "on"))
+            self.assertEqual([os.stat(p).st_mode & 0o777 for p in (f"{d}/run", helper.FAN_COMMAND)], [0o755, 0o644])   # the fan script can read it
             self.assertIsNone(helper.fan(now=helper.time.time() + 60))   # it went quiet
 
     def test_reboot_is_queued(self):
