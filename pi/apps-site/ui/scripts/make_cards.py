@@ -2,7 +2,7 @@
 
 For each app: public/shots/<slug>-N.webp (the screenshots on its page, shrunk) and public/cards/<slug>-N.webp (the 9:16 cards on
 the hero ring: the screenshot sharp on top of a darkened, blurred copy of itself). Writes "screens" and "cards" into ../apps.json.
-PocketDesk also gets two drawn cards (its icon and the Cat Hop cat)."""
+PocketDesk also gets a drawn card (its icon), and its icon alone is its carousel picture."""
 import json
 from pathlib import Path
 
@@ -56,8 +56,10 @@ def art(kind, name, text=True):
     d = ImageDraw.Draw(img)
     big, small = ImageFont.truetype(str(FONT), 46), ImageFont.truetype(str(FONT), 22)
     if kind == "icon":
-        ic = rounded(Image.open(HERE.parent / "icons" / "pocketdesk.png").resize((216, 216), Image.LANCZOS), 50)
-        img.paste(ic, ((CW - 216) // 2, 230 if text else 190), ic)
+        z = 216 if text else 300
+        ic = rounded(Image.open(HERE.parent / "icons" / "pocketdesk.png").resize((z, z), Image.LANCZOS), z * 0.23)
+        img.paste(ic, ((CW - z) // 2, 230 if text else 210), ic)
+        ImageDraw.Draw(img).rounded_rectangle(((CW - z) // 2, 230 if text else 210, (CW + z) // 2 - 1, (230 if text else 210) + z - 1), z * 0.23, outline=(44, 42, 48), width=1)   # a faint edge, so its black square reads against the dark card
         if text:
             d.text((CW / 2, 520), name, font=big, fill=(242, 242, 242), anchor="mm")
             d.text((CW / 2, 566), "A stream deck from your phone", font=small, fill=(196, 196, 196), anchor="mm")
@@ -91,11 +93,10 @@ def main():
             webp(card(Image.open(SRC / slug / f)), PUB / "cards" / f"{slug}-{i}.webp", 80)
             cards.append(f"cards/{slug}-{i}.webp")
         if slug == "pocketdesk":
-            for i, kind in enumerate(("icon", "cat")):   # drawn cards lead its turn on the ring
-                webp(art(kind, app["name"]), PUB / "cards" / f"{slug}-art-{kind}.webp", 82)
-                cards.insert(i, f"cards/{slug}-art-{kind}.webp")
+            webp(art("icon", app["name"]), PUB / "cards" / f"{slug}-art-icon.webp", 82)   # the drawn card leads its turn on the ring
+            cards.insert(0, f"cards/{slug}-art-icon.webp")
         if slug == "pocketdesk":   # the carousel card writes the name itself, so its picture has none
-            webp(art("cat", app["name"], text=False), PUB / "cards" / f"{slug}-cover.webp", 82)
+            webp(art("icon", app["name"], text=False), PUB / "cards" / f"{slug}-cover.webp", 82)
         app["screens"], app["cards"] = screens, cards
         app["cover"] = f"cards/{slug}-cover.webp" if slug == "pocketdesk" else cards[COVER.get(slug, 0)]
         print(slug, len(screens), "screens", len(cards), "cards")
