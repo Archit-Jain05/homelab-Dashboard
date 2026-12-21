@@ -52,6 +52,19 @@ class Build(unittest.TestCase):
             self.assertRegex(d["sha256"], "^[0-9a-f]{64}$")
         self.assertFalse((self.site / "index.html").exists())   # the data never overwrites the page
 
+    def test_a_changed_picture_gets_a_new_address(self):
+        src = json.loads((build.HERE / "apps.json").read_text("utf-8"))[0]["icon"]
+        pic = self.site / src
+        pic.parent.mkdir()
+        seen = []
+        for body in (b"old", b"old", b"new"):
+            pic.write_bytes(body)
+            build.write_data(self.site)
+            seen.append(json.loads((self.site / "data.json").read_text("utf-8"))[0]["icon"])
+        self.assertEqual(seen[0], seen[1])
+        self.assertNotEqual(seen[1], seen[2])
+        self.assertTrue(seen[2].startswith(src + "?v="))
+
     def test_text_is_escaped(self):
         self.assertEqual(build.e("<script>"), "&lt;script&gt;")
         evil = {"name": "<x>", "tagline": "<b>", "text": "<script>", "icon": "i.png", "platforms": ["<p>"], "version": "1", "released": "2026-01-02",

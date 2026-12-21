@@ -172,9 +172,22 @@ def page(apps):
 """
 
 
+def stamped(site, src):
+    """A picture's address with a mark of its contents: browsers keep pictures for hours, so a changed one needs a new address."""
+    f = Path(site) / src
+    return f"{src}?v={hashlib.md5(f.read_bytes()).hexdigest()[:8]}" if f.is_file() else src
+
+
 def write_data(site):
     """data.json for the single-page site (ui/): the apps with sizes and checksums filled in."""
     apps = load(Path(site))
+    for a in apps:
+        for k in ("icon", "cover"):
+            if a.get(k):
+                a[k] = stamped(site, a[k])
+        a["cards"] = [stamped(site, c) for c in a.get("cards", [])]
+        for s in a.get("screens", []):
+            s["src"] = stamped(site, s["src"])
     out = Path(site) / "data.json"
     tmp = out.with_suffix(f".{os.getpid()}.tmp")   # its own, so two runs at once don't take each other's file
     tmp.write_text(json.dumps(apps, indent=1, ensure_ascii=False), "utf-8", newline="\n")
