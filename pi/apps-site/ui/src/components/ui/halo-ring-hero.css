@@ -7,6 +7,8 @@
 .hrh-sky{position:absolute;inset:-2%;background-size:cover;background-position:50% 42%;opacity:0}
 .hrh-cover{position:absolute;inset:0;background:var(--color-background,#000)}
 .hrh-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hrh-css{position:absolute;inset:0;pointer-events:none}
+.hrh-card{border-radius:6%;overflow:hidden;opacity:0}
 .hrh-ui{position:absolute;inset:0;z-index:2;pointer-events:none}
 .hrh-ui a,.hrh-ui button{pointer-events:auto}
 .hrh-mark{position:absolute;left:var(--hrh-g);top:0;margin:0;font-family:ui-serif,'Iowan Old Style','Palatino Linotype',Georgia,serif;font-weight:400;letter-spacing:-.02em;line-height:1;white-space:nowrap;transform-origin:0 0}

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as THREE from "three"
+import { CSS3DObject, CSS3DRenderer } from "three/examples/jsm/renderers/CSS3DRenderer.js"
 import "./halo-ring-hero.css"
 
 /**
@@ -218,7 +219,11 @@ function cameraAt(t: number, outside: Cam, inside: Cam): Cam {
 // ---------------------------------------------------------------------------
 
 type Built = {
-  renderer: THREE.WebGLRenderer
+  renderer: Pick<THREE.WebGLRenderer, "setPixelRatio" | "setSize" | "render">
+  /** Browsers without WebGL 2 (an Adreno 306 tablet on Chrome 119): the same ring, cards as pictures placed with CSS 3D. */
+  css?: { cards: HTMLElement[] }
+  /** World units per card scale: 1, or for CSS, the cards are drawn at PX pixels per unit and shrunk back. */
+  unit: number
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   ring: THREE.Group
@@ -252,6 +257,50 @@ function cardGeometry(R: number, w: number, h: number, seg: number) {
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   return g
+}
+
+/** The ring without WebGL: each card is an element the browser places in 3D, under the same camera and timeline. */
+function cssRing(parent: HTMLElement, n: number): Built {
+  const PX = 400 // pixels per world unit: sharp enough at the ring's size on screen
+  const renderer = new CSS3DRenderer()
+  renderer.domElement.className = "hrh-css"
+  parent.appendChild(renderer.domElement)
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(30, 2, 0.02, 60)
+  const ring = new THREE.Group()
+  scene.add(ring)
+  const w = ((2 * Math.PI * R) / n) * 0.9
+  const h = (w * 16) / 9
+  const cards: THREE.Object3D[] = []
+  const els: HTMLElement[] = []
+  const mats: THREE.MeshBasicMaterial[] = []
+  for (let k = 0; k < n; k++) {
+    const el = document.createElement("div")
+    el.className = "hrh-card"
+    el.style.width = (w * PX).toFixed(1) + "px"
+    el.style.height = (h * PX).toFixed(1) + "px"
+    const m = new CSS3DObject(el)
+    const theta = (k / n) * Math.PI * 2
+    m.position.set(R * Math.sin(theta), 0, R * Math.cos(theta))
+    m.rotation.y = theta
+    m.visible = false
+    ring.add(m)
+    cards.push(m)
+    els.push(el)
+    // the loop sets opacity on a material: here it lands on the element
+    mats.push({ set opacity(v: number) { el.style.opacity = v.toFixed(3) } } as unknown as THREE.MeshBasicMaterial)
+  }
+  return {
+    renderer: { setPixelRatio: () => {}, setSize: (width: number, height: number) => renderer.setSize(width, height), render: (s: THREE.Object3D, c: THREE.Camera) => renderer.render(s as THREE.Scene, c) } as unknown as Built["renderer"],
+    css: { cards: els },
+    unit: 1 / PX,
+    scene,
+    camera,
+    ring,
+    cards: cards as THREE.Mesh[],
+    mats,
+    dispose: () => renderer.domElement.remove(),
+  }
 }
 
 /** Draw a picture into a rounded 9:16 canvas (object-fit: cover). */
@@ -388,6 +437,7 @@ export function HaloRingHero({
         ring,
         cards: meshes,
         mats,
+        unit: 1,
         dispose: () => {
           geo.dispose()
           mats.forEach((m) => {
@@ -398,7 +448,7 @@ export function HaloRingHero({
         },
       }
     } catch {
-      built = null
+      built = cssRing(sceneEl, n)
     }
 
     // ---- render resolution: the scene is drawn at up to 1.5 device pixels per CSS pixel. When more than about 7% of recent
@@ -479,16 +529,23 @@ export function HaloRingHero({
       if (!alive) return
       const s = await Promise.race([skyImg, Promise.resolve(null)])
       if (s && skyRef.current) skyRef.current.style.backgroundImage = "url(" + JSON.stringify(s.src) + ")"
-      if (built) {
-        const maxAniso = built.renderer.capabilities.getMaxAnisotropy()
+      if (built?.css) {
+        for (let k = 0; k < n; k++) {
+          const c = cardCanvas(await Promise.race([cardImgs[k % cardImgs.length], Promise.resolve(null)]))
+          c.style.cssText = "width:100%;height:100%;display:block;transform:scaleX(-1)" // the WebGL card is mapped this way round too
+          built.css.cards[k].appendChild(c)
+        }
+      } else if (built) {
+        const b = built as Built & { renderer: THREE.WebGLRenderer }
+        const maxAniso = b.renderer.capabilities.getMaxAnisotropy()
         for (let k = 0; k < n; k++) {
           const img = await Promise.race([cardImgs[k % cardImgs.length], Promise.resolve(null)])
           const tex = new THREE.CanvasTexture(cardCanvas(img))
           tex.colorSpace = THREE.SRGBColorSpace
           tex.anisotropy = Math.min(8, maxAniso)
-          built.mats[k].map = tex
-          built.renderer.initTexture(tex) // to the GPU now, behind the loading screen, not on the first frame of the dive
-          built.mats[k].needsUpdate = true
+          b.mats[k].map = tex
+          b.renderer.initTexture(tex) // to the GPU now, behind the loading screen, not on the first frame of the dive
+          b.mats[k].needsUpdate = true
         }
       }
       ready = true
@@ -770,7 +827,7 @@ export function HaloRingHero({
           m.visible = p > 0
           if (!m.visible) continue
           const s = lerp(0.55, 1, easeOutBack(p))
-          m.scale.set(s, s, s)
+          m.scale.setScalar(s * built.unit)
           m.rotation.x = 0
           m.rotation.z = (1 - easeOut3(p)) * -0.32
           mats[k].opacity = Math.min(1, p * 3)
