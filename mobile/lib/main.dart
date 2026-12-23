@@ -1915,12 +1915,19 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     name: s.name,
     detail: '${s.where == '~' ? 'Home folder' : s.where}, opened ${ago(s.startedAt)}',
     detailColour: muted,
-    trailing: Column(
+    trailing: Row(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text(s.busy ? 'Working' : 'Idle', style: small.copyWith(color: s.busy ? ok : muted)),
-        Text(size(s.memMb), style: small.copyWith(fontFeatures: tnum)),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(s.busy ? 'Working' : 'Idle', style: small.copyWith(color: s.busy ? ok : muted)),
+            Text(size(s.memMb), style: small.copyWith(fontFeatures: tnum)),
+          ],
+        ),
+        const SizedBox(width: 8),
+        _small('Stop', LucideIcons.circleStop, 'live.stop ${s.id}', () => _act('live.stop', s.id, 'Stop ${s.name}'), s.name),
       ],
     ),
   );

@@ -86,6 +86,15 @@ class Everything(unittest.TestCase):
         self.assertEqual([(s["id"], s["name"], s["where"], s["busy"], s["managed"], s["memMb"]) for s in live],
                          [("2", "Kira", "Kira", False, True, 200), ("1", "Homelab scripts", "~", True, False, 200)])
 
+    def test_an_open_session_is_stopped_only_when_it_is_listed(self):
+        live, sent = [{"id": "12"}], []
+        helper.stop_live("12", live, lambda pid, sig: sent.append((pid, sig)))
+        self.assertEqual(sent, [(12, helper.signal.SIGTERM)])
+        for bad in ("13", "12; kill 1", "-1", None, 12, ["12"]):
+            with self.assertRaises(ValueError):
+                helper.stop_live(bad, live, lambda pid, sig: sent.append((pid, sig)))
+        self.assertEqual(len(sent), 1)
+
 
 class HostAndNetwork(unittest.TestCase):
     DEV = """Inter-|   Receive                                                |  Transmit

@@ -5,7 +5,7 @@ Listens on a unix socket and answers ONE JSON line per connection: {"action": ..
 Only the actions in handle() exist, targets must be names it discovered itself, and nothing is passed to a shell.
 Standard library only.
 """
-import base64, collections, glob, grp, json, os, re, secrets, shutil, socket, socketserver, subprocess, threading, time
+import base64, collections, glob, grp, json, os, re, secrets, shutil, signal, socket, socketserver, subprocess, threading, time
 
 SOCKET = os.environ.get("HELPER_SOCKET", "/run/homelab-dash/helper.sock")
 GROUP = "homelab-dash"
@@ -265,6 +265,15 @@ def live_sessions(folder=None, proc="/proc"):
     return sorted(out, key=lambda s: -s["startedAt"])
 
 
+def stop_live(target, live=None, kill=os.kill):
+    """Ends one open Claude session, as Ctrl+C twice would: SIGTERM, and only to a pid live_sessions() lists right now (so a
+    reused number, a stranger's process or text from outside never gets a signal)."""
+    found = [s for s in (live_sessions() if live is None else live) if isinstance(target, str) and s["id"] == target]
+    if not found:
+        raise ValueError("that session is not open any more")
+    kill(int(target), signal.SIGTERM)
+
+
 def alert_text(stamp):
     """'/var/lib/pi-disk-trend/sent.disk-Power_Cycle_Count' -> ('Disk trend: disk Power Cycle Count', True)"""
     source = os.path.basename(os.path.dirname(stamp)).removeprefix("pi-").replace("-", " ")
@@ -474,6 +483,9 @@ def handle(action, target=None, runner=run):
         if target not in repos():
             raise ValueError("unknown project")
         code, out, err = user_systemctl(action.split(".")[1], f"claude-rc@{target}")
+    elif action == "live.stop":
+        stop_live(target)
+        code, out, err = 0, "", ""
     elif action == "claude.hi":   # the user service runs claude-hi as the login user; this only starts it
         code, out, err = user_systemctl("start", "--no-block", "claude-hi.service")
     elif action == "claude.schedule":   # "N=HH:MM" or "N=off" for one account; "HH:MM" or "off" for all of them
