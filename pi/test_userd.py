@@ -256,6 +256,80 @@ class OverTheSocket(Base):
         self.assertEqual(mode(), "0")
         self.call("DELETE", f"/term/tab/{tab}", token=token)
 
+    def view(self, token, **more):
+        return json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 24, **more}), token)[1])
+
+    def stream_until(self, res, text, seconds=10):
+        """Reads a stream as a page does: signs of life (NUL) dropped."""
+        seen, until = b"", time.time() + seconds
+        while text not in seen and time.time() < until:
+            got = res.read1(65536)
+            if not got:
+                break
+            seen += got.replace(b"\0", b"")
+        return seen
+
+    def test_a_stream_carries_on_by_itself_and_a_broken_one_loses_nothing(self):
+        token = self.unlock()
+        made = self.view(token)
+        self.assertTrue(made["stream"])
+        ident = made["id"]
+        res = self.open("GET", f"/term/{ident}/output?from=0&stream=1", token=token)
+        self.assertEqual((res.status, res.read(1)), (200, b"\0"))  # at once, before the shell says anything: the page sees that it flows
+        seen = b""
+        for n in range(3):  # one request, several answers
+            self.call("POST", f"/term/{ident}/input", f"echo out-$(({n}+10))\r".encode(), token)
+            seen += self.stream_until(res, f"out-{n + 10}".encode())
+            self.assertIn(f"out-{n + 10}".encode(), seen)
+        # the connection broke before the last part got through: the next request asks from where the page is
+        self.call("POST", f"/term/{ident}/input", b"echo la''st\r", token)
+        self.stream_until(res, b"last")
+        again = self.open("GET", f"/term/{ident}/output?from={len(seen)}&stream=1", token=token)
+        self.assertIn(b"last", self.stream_until(again, b"last"))
+        self.assertEqual(res.read().replace(b"\0", b""), b"")  # the newest request won: the old stream ended
+        status, body = self.call("GET", f"/term/{ident}/output?from=0", token=token)  # and complete replies, for a page that sees no stream
+        self.assertEqual((status, body[:len(seen)]), (200, seen))
+        self.assertEqual(self.call("GET", f"/term/{ident}/output?from=99999999&stream=1", token=token)[0], 404)
+
+    def test_what_is_no_longer_kept_opens_a_new_view(self):
+        token = self.unlock()
+        ident = self.view(token)["id"]
+        term = userd.terminals[ident]
+        term.total, term.tail = 1000, b"x" * 10
+        self.assertEqual((term.since(990), term.since(1000), term.since(989), term.since(1001)), (b"x" * 10, b"", None, None))
+        self.assertEqual(self.call("GET", f"/term/{ident}/output?from=5", token=token)[0], 404)
+
+    def test_a_stream_ends_with_its_shell_and_with_the_lock(self):
+        token = self.unlock()
+        ident = self.view(token)["id"]
+        res = self.open("GET", f"/term/{ident}/output?from=0&stream=1", token=token)
+        self.call("POST", f"/term/{ident}/input", b"exit\r", token)
+        got = len(res.read().replace(b"\0", b""))
+        self.assertEqual(self.call("GET", f"/term/{ident}/output?from={got}&stream=1", token=token)[0], 410)
+        self.assertNotIn(ident, userd.terminals)
+        res = self.open("GET", f"/term/{self.view(token)['id']}/output?from=0&stream=1", token=token)
+        self.call("POST", "/lock", token=token)
+        res.read()  # returns: the stream does not outlive the lock
+
+    def test_numbered_keys_arrive_once_and_in_order(self):
+        token = self.unlock()
+        ident = self.view(token)["id"]
+        parts = [b"echo ", b"a''b", b"cd", b"ef", b"\r"]
+        send = lambda n: self.assertEqual(self.call("POST", f"/term/{ident}/input?n={n}", parts[n], token)[0], 200)
+        threads = [threading.Thread(target=send, args=(n,)) for n in (3, 1, 2)]
+        for t in threads:
+            t.start()
+            time.sleep(0.05)
+        send(0)
+        for t in threads:
+            t.join()
+        send(2)  # its reply got lost, so the page sent it again
+        send(4)
+        self.assertIn(b"abcdef\r\n", self.read_until(ident, token, b"abcdef\r\n"))
+        userd.AHEAD, before = 0.1, userd.AHEAD
+        self.addCleanup(setattr, userd, "AHEAD", before)
+        self.assertEqual(self.call("POST", f"/term/{ident}/input?n=9", b"x", token)[0], 409)
+
     def test_tabs_outlive_the_page_and_the_lock_and_end_only_when_closed(self):
         token = self.unlock()
         first = json.loads(self.call("POST", "/term", json.dumps({"cols": 80, "rows": 24}), token)[1])

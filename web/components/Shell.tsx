@@ -8,6 +8,7 @@ import { Plus, X } from "lucide-react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { openLink } from "@/lib/shellLink";
 import { reason, shell } from "./Locked";
 
 type Tab = { name: string; command: string; where: string; attached: boolean };
@@ -88,32 +89,22 @@ export default function Shell({ onLocked }: { onLocked: () => void }) {
     term.loadAddon(fit);
     term.open(box.current!);
     fit.fit();
+    // draws on the graphics chip: smooth while a whole screen changes. Without one (or when it is taken away) xterm draws as before
+    import("@xterm/addon-webgl")
+      .then(({ WebglAddon }) => {
+        if (abort.signal.aborted) return;
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => gl.dispose());
+        term.loadAddon(gl);
+      })
+      .catch(() => {});
     const abort = new AbortController();
     let id = "";
-    let over = false;
+    let link: ReturnType<typeof openLink> | null = null;
+    let early: Uint8Array[] = []; // typed before the Pi had opened the view
 
-    // input goes one request at a time so it arrives in order; whatever comes meanwhile is sent together. Bytes, not
-    // text: mouse reports in the older encodings are raw bytes (onBinary), and a wheel turn must reach the program.
-    let pending = new Uint8Array(0);
-    let sending = false;
-    const add = (bytes: Uint8Array) => {
-      const next = new Uint8Array(pending.length + bytes.length);
-      next.set(pending);
-      next.set(bytes, pending.length);
-      pending = next;
-      flush();
-    };
-    const flush = async () => {
-      if (sending || !id || over) return;
-      sending = true;
-      while (pending.length && !over) {
-        const chunk = pending.slice(0, 8000);
-        pending = pending.slice(chunk.length);
-        const res = await shell(`term/${id}/input`, { method: "POST", body: new Blob([chunk]) }, onLocked);
-        if (!res?.ok) break;
-      }
-      sending = false;
-    };
+    // bytes, not text: mouse reports in the older encodings are raw bytes (onBinary), and a wheel turn must reach the program
+    const add = (bytes: Uint8Array) => (link ? link.type(bytes) : early.push(bytes));
     const encoder = new TextEncoder();
     send.current = (key) => {
       add(encoder.encode(typeof key === "string" ? key : key(term)));
@@ -138,30 +129,24 @@ export default function Shell({ onLocked }: { onLocked: () => void }) {
         refresh();
       }
       term.focus();
-      flush();
-      // ask for output again and again; each request waits on the Pi until there is something to show
-      let message = "This tab's shell has ended.";
-      for (let misses = 0; !abort.signal.aborted; ) {
-        const res = await shell(`term/${id}/output`, { signal: abort.signal }, onLocked);
-        const bytes = res?.ok ? await res.arrayBuffer().catch(() => null) : null;
-        if (bytes) {
-          misses = 0;
-          if (bytes.byteLength) term.write(new Uint8Array(bytes));
-        } else if ((res && !res.ok && res.status !== 502 && res.status !== 409) || ++misses > 5) {
-          if (res?.status !== 410) message = await reason(res);
-          break;
-        } else await new Promise((r) => setTimeout(r, 1000)); // a short network gap is not the end of the shell
-      }
-      over = true;
-      if (!abort.signal.aborted) {
-        setEnded(message);
-        refresh();
-        shell("status", {}, onLocked); // if it ended because it locked, show the password form
-      }
+      link = openLink({
+        id,
+        stream: opened.stream === true,
+        ask: (path, init) => shell(path, init, onLocked),
+        signal: abort.signal,
+        write: (bytes) => term.write(bytes),
+        lost: () => show(want.tab),
+        ended: async (res) => {
+          setEnded(res?.status === 410 ? "This tab's shell has ended." : await reason(res));
+          refresh();
+          shell("status", {}, onLocked); // if it ended because it locked, show the password form
+        },
+      });
+      early.forEach((bytes) => link!.type(bytes));
+      early = [];
     })();
 
     return () => {
-      over = true;
       abort.abort();
       // detach only: the tab's shell keeps running on the Pi
       if (id) fetch(`/api/shell/term/${id}`, { method: "DELETE", keepalive: true }).catch(() => {});

@@ -22,6 +22,10 @@ KEYS_FILE = os.path.join(HOME, ".config/homelab-dash/unlock-keys.json")
 MAX_KEYS = 20  # the oldest goes first
 CHALLENGE_S = 120  # how long a device has to sign
 POLL = 20  # seconds an output request waits for something to say
+BEAT = 15  # an open stream says something at least this often, so nothing on the way (Cloudflare: 100 s) takes it for dead
+STREAM_FOR = 600  # then it ends, at a quiet moment, and the page opens the next one
+KEEP = 262144  # the newest output kept per view: a page whose connection broke goes on where it was
+AHEAD = 10  # seconds keys wait for the ones typed before them, sent on another connection
 UNSEEN = 45  # a shell nobody has asked about for this long has lost its page
 KEEP_FREE = 2 * 1024**3  # an upload may not fill the system disk
 
@@ -348,6 +352,54 @@ class Terminal:
         self.seen = time.time()
         self.scrolled = False  # the wheel was turned since the last key
         self.reading = threading.Lock()
+        self.total, self.tail = 0, b""  # how many bytes of output there were, and the newest of them
+        self.turn = 0  # the newest reader's number: an older one, whose page is gone, stops
+        self.keys, self.next = threading.Condition(), 0  # the number of the next input
+
+    def more(self, wait, quiet, limit):
+        """What the shell prints within `wait` seconds, gathered until it pauses for `quiet` seconds or there is `limit` of it.
+        b"" if nothing came, None once the shell has ended. Only for the holder of `reading`."""
+        try:
+            if not select.select([self.master], [], [], wait)[0]:
+                return b"" if self.process.poll() is None else None
+            data = os.read(self.master, 65536)
+        except (OSError, ValueError):
+            return None  # the shell exited, or it was closed meanwhile
+        try:
+            while data and len(data) < limit and select.select([self.master], [], [], quiet)[0]:
+                more = os.read(self.master, 65536)
+                if not more:
+                    break
+                data += more
+        except (OSError, ValueError):
+            pass  # it exited just now: first its last words
+        if not data:
+            return None
+        data = data.replace(b"\0", b"")  # means nothing to a terminal; the stream uses it as a sign of life
+        self.total += len(data)
+        self.tail = (self.tail + data)[-KEEP:]
+        return data
+
+    def since(self, at):
+        """The output after the first `at` bytes, or None when that is no longer kept."""
+        missed = self.total - at
+        return None if missed < 0 or missed > len(self.tail) else self.tail[len(self.tail) - missed:]
+
+    def type(self, data, number=None):
+        """Keys for the shell. Numbered ones may come out of order, or twice when a reply got lost: each goes in once, in order."""
+        with self.keys:
+            if number is not None:
+                if not self.keys.wait_for(lambda: self.next >= number, AHEAD):
+                    raise Refused("earlier keys are missing", 409)
+                if number < self.next:
+                    return
+            self.back_to_the_end(data)
+            view = memoryview(data)
+            while view:
+                view = view[os.write(self.master, view):]
+            if number is not None:
+                self.next += 1
+                self.keys.notify_all()
 
     def back_to_the_end(self, data):
         """After scrolling up, tmux keeps the keyboard for itself until its scroll mode ends, so a shell looks stuck. Typing
@@ -501,7 +553,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ident = secrets.token_urlsafe(12)
                 term = terminals[ident] = Terminal(token, data.get("cols", 80), data.get("rows", 24), None if tab is None else str(tab))
             print("terminal opened", flush=True)
-            return self.reply({"id": ident, "tab": term.tab})
+            return self.reply({"id": ident, "tab": term.tab, "stream": True})  # stream: it takes numbered input and output?from=
         if method == "POST" and parts == ["term", "tab"]:
             with guard:  # two quick presses make two tabs, never one name twice
                 name = new_tab_name([t["name"] for t in tabs()])
@@ -519,13 +571,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 drop(parts[1])
                 return self.reply({})
             if method == "GET" and parts[2:] == ["output"]:
+                if "from" in query:
+                    return self.follow(parts[1], term, int(query["from"]), query.get("stream") == "1")
                 return self.output(parts[1], term)
             if method == "POST" and parts[2:] == ["input"]:
-                data = self.body()
-                term.back_to_the_end(data)
-                view = memoryview(data)
-                while view:
-                    view = view[os.write(term.master, view):]
+                term.type(self.body(), int(query["n"]) if "n" in query else None)
                 return self.reply({})
             if method == "POST" and parts[2:] == ["size"]:
                 data = json.loads(self.body())
@@ -543,39 +593,73 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             shutil.copyfileobj(f, self.wfile)
 
+    def send_bytes(self, data=None):
+        """A complete reply, or the start of an endless one (which ends when the connection does)."""
+        self.send_response(200)
+        self.send_header("content-type", "application/octet-stream")
+        if data is not None:
+            self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(b"\0" if data is None else data)
+
     def output(self, ident, term):
-        """Waits until the shell prints something, then sends it as one complete reply. The page asks again at once.
-        Complete replies on purpose: some browsers and security tools sit on an endless stream."""
+        """For apps from before `follow`: waits until the shell prints something, then sends it as one complete reply."""
         if not term.reading.acquire(blocking=False):
             raise Refused("this terminal is already open elsewhere", 409)
-        data, ended = b"", False
+        data = b""
         try:
             until = time.time() + POLL
-            while not data and not ended and time.time() < until and ident in terminals:
-                try:
-                    if select.select([term.master], [], [], 0.5)[0]:
-                        data = os.read(term.master, 65536)
-                        ended = not data
-                        while data and len(data) < 262144 and select.select([term.master], [], [], 0.015)[0]:
-                            more = os.read(term.master, 65536)
-                            if not more:
-                                break
-                            data += more
-                    else:
-                        ended = term.process.poll() is not None
-                except (OSError, ValueError):
-                    ended = True  # the shell exited, or it was closed meanwhile
+            while data == b"" and time.time() < until and ident in terminals:
+                data = term.more(0.5, 0.015, 262144)
         finally:
             term.seen = time.time()
             term.reading.release()
-        if not data and (ended or ident not in terminals):
+        if data is None or not data and ident not in terminals:
             drop(ident)
             raise Refused("The shell has ended", 410)
-        self.send_response(200)
-        self.send_header("content-type", "application/octet-stream")
-        self.send_header("content-length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self.send_bytes(data)
+
+    def follow(self, ident, term, at, stream):
+        """The output after the first `at` bytes. As a stream it goes on: what the shell prints is on its way at once, instead
+        of waiting for the page to ask again (a round trip each time: most of a second through Cloudflare). A NUL now and then
+        shows that it lives; the page drops those and doesn't count them. A page that sees no stream arrive (some browsers and
+        security tools sit on one) asks for complete replies instead. The newest request wins: the one before it has lost its page."""
+        with term.keys:
+            term.turn += 1
+            turn = term.turn
+        mine = lambda: term.turn == turn and ident in terminals
+        if not term.reading.acquire(timeout=3):
+            raise Refused("this terminal is already open elsewhere", 409)
+        try:
+            data = term.since(at)
+            if data is None:
+                raise Refused("that terminal is closed", 404)  # too much was missed: the page opens a new view, which redraws all of it
+            start = time.time()
+            while data == b"" and mine():
+                data = term.more(0 if stream else 0.5, 0.004, 65536)
+                if stream or time.time() - start > POLL:
+                    break
+            if data is None:
+                drop(ident)
+                raise Refused("The shell has ended", 410)
+            if not stream:
+                return self.send_bytes(data)
+            self.connection.settimeout(30)  # a page that takes nothing any more must not hold the terminal
+            self.send_bytes()
+            said = time.time()
+            while data is not None and mine():
+                if data:
+                    self.wfile.write(data)
+                    said = term.seen = time.time()
+                elif time.time() - start > STREAM_FOR:
+                    break
+                elif time.time() - said > BEAT:
+                    self.wfile.write(b"\0")
+                    said = time.time()
+                data = term.more(0.5, 0.004, 65536)  # None: the shell ended, and the next request is told so
+        finally:
+            term.seen = time.time()
+            term.reading.release()
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -594,6 +678,7 @@ def main():
             os.chown(path, -1, gid)
             os.chmod(path, mode)
         os.umask(0o022)  # files made from here on get normal permissions
+        tmux()  # writes the tabs' settings: the helper may open the first tab (a Claude session started from the dashboard)
         threading.Thread(target=reap, daemon=True).start()
         print(f"listening on {SOCKET}", flush=True)
         server.serve_forever()

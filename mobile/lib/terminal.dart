@@ -12,6 +12,7 @@ import 'package:xterm/xterm.dart';
 import 'homelab.dart';
 import 'lock.dart';
 import 'password_field.dart';
+import 'shell_link.dart';
 import 'theme.dart';
 
 /// One open tab on the Pi: its number, what runs in it now, and where.
@@ -84,9 +85,9 @@ class ShellSession extends ChangeNotifier {
   String? _id; // this phone's view of the shown tab
   Timer? _settle;
   (int, int)? _size; // what the Pi was last told
-  int _round = 0; // each view; an older read loop stops when it changes
-  final _out = <int>[];
-  bool _sending = false;
+  int _round = 0; // each view; what an older one still has to say no longer counts when it changes
+  ShellLink? _link;
+  final _early = <int>[]; // typed before the Pi had opened the view
   late var _decode = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_ToTerminal(() => terminal));
 
   Future<_Answer> _ask(String method, String path, {Object? json, List<int>? bytes, Duration? timeout}) async {
@@ -218,8 +219,31 @@ class ShellSession extends ChangeNotifier {
     }
     _id = '${a.json['id']}';
     _sized(); // it may have changed meanwhile
-    _flush();
-    _read(_id!, round);
+    _link = ShellLink(
+      id: _id!,
+      stream: a.json['stream'] == true,
+      ask: (method, path, {bytes, required timeout}) async {
+        final a = await _ask(method, path, bytes: bytes, timeout: timeout);
+        return (a.status, a.bytes);
+      },
+      open: (path, first) async {
+        final res = await api.shellStream(path, unlock: unlock, first: first);
+        if (res?.statusCode == 423 && round == _round) _lock();
+        return res;
+      },
+      write: (bytes) => _decode.add(bytes),
+      lost: () => round == _round && !locked ? show(tab) : null, // the app slept
+      ended: () {
+        if (round != _round || locked) return;
+        _id = null;
+        _link = null;
+        ended = true;
+        notifyListeners();
+        refresh();
+      },
+    );
+    if (_early.isNotEmpty) _link!.type([..._early]);
+    _early.clear();
     refresh();
   }
 
@@ -283,51 +307,13 @@ class ShellSession extends ChangeNotifier {
     _id = null;
     _settle?.cancel();
     _round++;
-    _out.clear();
+    _link?.close();
+    _link = null;
+    _early.clear();
     if (id != null) _ask('DELETE', 'term/$id', timeout: const Duration(seconds: 10));
   }
 
-  void _queue(List<int> bytes) {
-    _out.addAll(bytes);
-    _flush();
-  }
-
-  // one request at a time, so keys arrive in order; whatever is typed meanwhile goes together
-  Future<void> _flush() async {
-    if (_sending) return;
-    _sending = true;
-    while (_out.isNotEmpty && _id != null && !locked) {
-      final chunk = _out.take(8000).toList();
-      _out.removeRange(0, chunk.length);
-      final a = await _ask('POST', 'term/$_id/input', bytes: chunk, timeout: const Duration(seconds: 15));
-      if (a.status != 200) break;
-    }
-    _sending = false;
-  }
-
-  // ask for output again and again; each request waits on the Pi until there is something to show
-  Future<void> _read(String id, int round) async {
-    var misses = 0;
-    while (round == _round) {
-      final a = await _ask('GET', 'term/$id/output', timeout: const Duration(seconds: 40));
-      if (round != _round) return;
-      if (a.status == 200) {
-        misses = 0;
-        if (a.bytes.isNotEmpty) _decode.add(a.bytes);
-      } else if ((a.status == 0 || a.status == 409 || a.status == 502) && ++misses <= 5) {
-        await Future<void>.delayed(const Duration(seconds: 1)); // a short gap in the network is not the end
-      } else if (a.status == 404 && shown != null) {
-        return show(shown!); // the Pi let go of this view (the app slept); the tab itself is still there
-      } else {
-        break;
-      }
-    }
-    if (round != _round || locked) return;
-    _id = null;
-    ended = true;
-    notifyListeners();
-    refresh();
-  }
+  void _queue(List<int> bytes) => _link == null ? _early.addAll(bytes) : _link!.type(bytes);
 
   @override
   void dispose() {

@@ -23,7 +23,7 @@ async function handle(req: Request, { params }: { params: Promise<{ path: string
   req.signal.addEventListener("abort", () => reply.destroy()); // closing the tab closes the shell
 
   const status = reply.statusCode ?? 502;
-  const out = new Headers({ "cache-control": "no-store, no-transform", "x-content-type-options": "nosniff" }); // no-transform: pass bytes through uncompressed, so lengths stay true
+  const out = new Headers({ "cache-control": "no-store, no-transform", "x-content-type-options": "nosniff", "x-accel-buffering": "no" }); // no-transform: pass bytes through uncompressed, so lengths stay true; x-accel-buffering: the proxy (nginx) passes the terminal's stream on as it comes
 
   if (path === "unlock" && status === 200) {
     const chunks: Buffer[] = [];
