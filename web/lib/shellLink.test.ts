@@ -13,6 +13,7 @@ function pi(over: Partial<{ stream: boolean; holds: boolean; loseReply: number }
   let output = "";
   let say: (() => void) | null = null;
   let dead = false;
+  let told = 0;
   const ask = async (path: string, init: RequestInit): Promise<Response | null> => {
     asked.push(path);
     const query = new URLSearchParams(path.split("?")[1]);
@@ -24,10 +25,11 @@ function pi(over: Partial<{ stream: boolean; holds: boolean; loseReply: number }
       return over.loseReply!-- === 0 ? null : new Response("{}");
     }
     if (dead) return new Response("{}", { status: 410 });
-    let at = Number(query.get("from") ?? 0);
+    let at = Number(query.get("from") ?? told); // an older service only knows what it has already told
     if (query.get("stream") && over.holds) return new Promise((r) => init.signal!.addEventListener("abort", () => r(null)));
     if (!query.get("stream")) {
       while (output.length <= at && !dead) await new Promise((r) => setTimeout(r, 2));
+      told = output.length;
       return dead ? new Response("{}", { status: 410 }) : new Response(output.slice(at));
     }
     return new Response(
@@ -39,7 +41,11 @@ function pi(over: Partial<{ stream: boolean; holds: boolean; loseReply: number }
             at = output.length;
           };
           say();
-          cut = () => c.error(new Error("gone"));
+          cut = () => {
+            say = null;
+            cut = () => {};
+            c.error(new Error("gone"));
+          };
         },
       }),
     );
