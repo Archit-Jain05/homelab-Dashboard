@@ -65,4 +65,4 @@ Compose files: `/opt/stacks/<project>/compose.yaml` (root only, they hold passwo
 ## Known limits
 - Plain HTTP; safe only because traffic stays inside Tailscale. Public access needs HTTPS first.
 - `pi-heal` starts every app in `/opt/stacks` after an unclean boot, including one stopped from the dashboard.
-- The phone app is signed with the debug key (fine for personal installation).
+- The phone app is signed with the debug key (fine for personal installation). GitHub can build it too, once the PC's `debug.keystore` and `google-services.json` are repo secrets (`mobile/ci-apk.sh`); it fails if the signature is not that of 1.1.0.

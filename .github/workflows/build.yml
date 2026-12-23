@@ -1,5 +1,5 @@
-# Tests everything and builds the Pi bundle, away from the Pi. It publishes nothing: the phone app must be signed with the key
-# of the installed one (on the PC), or Android refuses it as an update.
+# Tests everything and builds the Pi bundle and the phone app, away from the Pi. It publishes nothing. The app file is kept only
+# when the two secrets named in mobile/ci-apk.sh are set.
 name: Build
 on:
   push:
@@ -26,7 +26,16 @@ jobs:
   phone:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { channel: stable, cache: true }
       - run: cd mobile && flutter pub get && flutter analyze --no-fatal-infos && flutter test
+      - run: bash mobile/ci-apk.sh
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with: { name: homelab-apk, path: mobile/out/*.apk, if-no-files-found: ignore }
