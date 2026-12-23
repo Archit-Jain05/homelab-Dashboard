@@ -5,6 +5,8 @@ export type App = { id: string; name: string; state: "running" | "stopped" | "un
 export type Session = { name: string; running: boolean; starting: boolean; memMb: number };
 /** A Claude Code session open on the Pi now, wherever it was started. managed: it runs inside a project's server, which already counts its memory. */
 export type LiveSession = { id: string; name: string; where: string; project: string | null; busy: boolean; startedAt: number; memMb: number; managed: boolean };
+/** A Claude Code session that is not open now, whatever folder it was started in. Starting it goes on where it left off. gone: its folder is no longer there. */
+export type PastSession = { id: string; name: string; where: string; lastAt: number; gone: boolean };
 export type Alert = { text: string; at: number; attention: boolean; detail?: string };
 /** One notification as pi/notifyd.py keeps it. */
 export type Event = { id: string; type: string; level: "bad" | "warn" | "ok" | "info"; title: string; text: string; tag: string; at: number };
@@ -46,6 +48,7 @@ export type Snapshot = {
   apps: App[];
   sessions: Session[]; // the projects in ~/repos, each with a session server that can be started
   liveSessions?: LiveSession[]; // older helpers leave it out
+  pastSessions?: PastSession[]; // every other session ever started on the Pi, the latest first; older helpers leave it out
   alerts: Alert[];
   claudeHi?: ClaudeHi; // older helpers leave it out
   host?: Host; // older helpers leave out host, services and net

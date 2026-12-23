@@ -5,7 +5,7 @@ Listens on a unix socket and answers ONE JSON line per connection: {"action": ..
 Only the actions in handle() exist, targets must be names it discovered itself, and nothing is passed to a shell.
 Standard library only.
 """
-import base64, collections, glob, grp, json, os, re, secrets, shutil, signal, socket, socketserver, subprocess, threading, time
+import base64, collections, glob, grp, json, os, re, secrets, shutil, signal, socket, socketserver, stat, subprocess, threading, time
 
 SOCKET = os.environ.get("HELPER_SOCKET", "/run/homelab-dash/helper.sock")
 GROUP = "homelab-dash"
@@ -257,12 +257,134 @@ def live_sessions(folder=None, proc="/proc"):
             cwd = str(d.get("cwd") or "")
             project = cwd[len(REPOS) + 1:].split("/")[0] if cwd.startswith(REPOS + "/") else None
             where = "~" + cwd[len(home):] if cwd == home or cwd.startswith(home + "/") else cwd
-            out.append({"id": str(pid), "name": str(d.get("name") or project or where)[:80], "where": project or where[:80], "project": project,
+            out.append({"id": str(pid), "session": str(d.get("sessionId") or ""), "name": str(d.get("name") or project or where)[:80], "derived": d.get("nameSource") == "derived" or not d.get("name"), "where": project or where[:80], "project": project,
                         "busy": d.get("status") == "busy", "startedAt": int(d.get("startedAt") or 0) // 1000, "memMb": int(rss.group(1)) // 1024 if rss else 0,
                         "managed": "claude-rc@" in read(f"{proc}/{pid}/cgroup")})   # its memory is already in the project's server
         except (ValueError, KeyError, IndexError, TypeError):
             continue
     return sorted(out, key=lambda s: -s["startedAt"])
+
+
+def with_titles(live):
+    """Claude calls a session nobody named "<folder>-8e". Its conversation has a title, the one /resume and the Claude app show."""
+    for s in live:
+        if s["derived"] and SESSION_ID.match(s["session"]):
+            for path in glob.glob(f"{glob.escape(CHATS_DIR)}/*/{s['session']}.jsonl"):
+                with chats_lock:
+                    try:
+                        chat = read_chat(path) or {}
+                    except OSError:
+                        continue
+                s["name"] = chat_name(chat)[:80] or s["name"]
+    return live
+
+
+CHATS_DIR = f"/home/{SESSION_USER}/.claude/projects"
+SESSION_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+chats_read = {}  # file -> what is known from its first `size` bytes
+chats_lock = threading.Lock()
+
+
+def read_chat(path):
+    """What a conversation file says about itself: its folder, its names, how it was started. Claude only ever adds lines to it, so
+    after the first time only the new ones are read (one file can be 40 MB). None for anything but a plain file."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        chat = chats_read.get(path)
+        if not chat or chat["inode"] != st.st_ino or chat["size"] > st.st_size:
+            chat = {"inode": st.st_ino, "size": 0, "cwd": "", "by": "", "title": "", "auto": "", "asked": ""}
+        f.seek(chat["size"])
+        for line in f:
+            if not line.endswith(b"\n"):
+                break   # still being written: next time
+            chat["size"] += len(line)
+            named = line.startswith((b'{"type":"custom-title"', b'{"type":"ai-title"', b'{"type":"last-prompt"'))
+            said = not chat["asked"] and b'"type":"user"' in line
+            if not named and not said and (chat["cwd"] or b'"cwd":' not in line):
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            chat["cwd"] = chat["cwd"] or str(d.get("cwd") or "")
+            chat["by"] = chat["by"] or str(d.get("entrypoint") or "")
+            chat["title"] = str(d.get("customTitle") or chat["title"])
+            chat["auto"] = str(d.get("aiTitle") or chat["auto"])
+            words = (d.get("message") or {}).get("content") if said and d.get("type") == "user" and not d.get("isMeta") else d.get("lastPrompt")
+            if not chat["asked"] and isinstance(words, str) and not words.startswith("<"):   # <command-name> and the like: not the person's words
+                chat["asked"] = words[:200]
+        chats_read[path] = chat
+        return {**chat, "at": int(st.st_mtime)}
+
+
+def chat_name(chat):
+    return " ".join((chat.get("title") or chat.get("auto") or chat.get("asked") or "").split())
+
+
+def past_sessions(live, folder=None):
+    """Every Claude Code session ever started on the Pi that is not open now, the latest first, wherever it ran: Claude keeps each
+    conversation in projects/<folder>/<session id>.jsonl, named here as its own /resume list does. Left out: runs by a script
+    (claude -p, the daily hi), and files in which nothing was ever said."""
+    home, out = f"/home/{SESSION_USER}", []
+    is_open = {s["session"] for s in live}
+    with chats_lock:
+        paths = glob.glob(f"{glob.escape(folder or CHATS_DIR)}/*/*.jsonl")
+        for gone in set(chats_read) - set(paths):
+            del chats_read[gone]
+        for path in paths:
+            ident = os.path.basename(path)[:-6]
+            if not SESSION_ID.match(ident) or ident in is_open:
+                continue
+            try:
+                chat = read_chat(path)
+            except OSError:
+                continue
+            if not chat or not chat["cwd"] or chat["by"].startswith("sdk"):
+                continue
+            cwd = chat["cwd"]
+            where = "~" + cwd[len(home):] if cwd == home or cwd.startswith(home + "/") else cwd
+            if cwd.startswith(REPOS + "/"):
+                where = cwd[len(REPOS) + 1:].split("/")[0]
+            out.append({"id": ident, "name": (chat_name(chat) or where)[:80], "where": where[:80], "lastAt": chat["at"], "gone": not os.path.isdir(cwd), "cwd": cwd})
+    return sorted(out, key=lambda s: -s["lastAt"])
+
+
+TABS = "homelab-dash"  # the terminal's own tmux server (userd.py): a session started here is also a tab in the terminal
+TABS_CONF = "/run/homelab-dash-user/tmux.conf"
+
+
+def start_past(target, find=None, runner=None, wait=20):
+    """Opens a stopped session again where it left off, in its own folder, with Remote Control on, in a terminal tab of its own."""
+    live = live_sessions()
+    past = {s["id"]: s for s in (find or past_sessions)(live)}
+    if not isinstance(target, str) or target not in past:
+        raise ValueError("that session is already open" if any(s["session"] == target for s in live) else "unknown session")
+    if past[target]["gone"]:
+        raise ValueError("its folder is not on the Pi any more, so it cannot be opened")
+    runner = runner or as_user
+    run_dir = f"/run/user/{SESSION_UID}"
+    env = ["env", "-i", f"HOME=/home/{SESSION_USER}", f"USER={SESSION_USER}", "SHELL=/bin/bash", "TERM=xterm-256color", "LANG=C.UTF-8", f"PATH={CSWAP_PATH}",
+           f"XDG_RUNTIME_DIR={run_dir}", f"DBUS_SESSION_BUS_ADDRESS=unix:path={run_dir}/bus"]
+    tmux = ["tmux", "-L", TABS, *(["-f", TABS_CONF] if os.path.exists(TABS_CONF) else [])]
+    taken = runner([*env, *tmux, "list-sessions", "-F", "#{session_name}"])[1].split()
+    tab = next((str(n) for n in range(1, 21) if str(n) not in taken), None)
+    if not tab:
+        raise RuntimeError("20 terminal tabs are open; close one first")
+    # no shell in between: tmux runs these words as they are
+    claude = ["claude", "--resume", target, f"--remote-control={past[target]['name']}"]
+    code, out, err = runner([*env, "systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=homelab-tab-{tab}-{secrets.token_hex(3)}", "--",
+                             *tmux, "new-session", "-d", "-s", tab, "-c", past[target]["cwd"], "-x", "120", "-y", "40", *claude])
+    if code:
+        raise RuntimeError((err or out).strip()[-300:] or "the session did not start")
+    until = time.time() + wait
+    while time.time() < until:
+        if any(s["session"] == target for s in live_sessions()):
+            return
+        time.sleep(0.5)
+    raise RuntimeError(f"Claude has not opened it yet. Look at tab {tab} in the terminal.")
 
 
 def stop_live(target, live=None, kill=os.kill):
@@ -410,7 +532,8 @@ by_hand = set()  # apps stopped from the dashboard since they last ran: not a fa
 
 
 def snapshot():
-    r, apps, ses, live = reading(), group_apps(containers()), sessions(), live_sessions()
+    r, apps, ses, live = reading(), group_apps(containers()), sessions(), with_titles(live_sessions())
+    past = [{k: v for k, v in s.items() if k != "cwd"} for s in past_sessions(live)[:200]]
     for a in apps:
         a["byHand"] = a["id"] in by_hand
     used = r["totalMb"] - r["freeMb"]
@@ -419,7 +542,7 @@ def snapshot():
     trend = list(history) or [r]
     uptime = int(float((read("/proc/uptime", "0").split() or ["0"])[0]))
     return {"totalMb": r["totalMb"], "systemMb": max(0, used - listed), "tempC": r["tempC"], "diskUsedPct": r["diskUsedPct"], "diskGb": r["diskGb"], "uptimeS": uptime,
-            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "liveSessions": live, "alerts": alerts(), "claudeHi": claude_hi(),
+            "diskErrors": errors, "backup": backup(), "apps": apps, "sessions": ses, "liveSessions": live, "pastSessions": past, "alerts": alerts(), "claudeHi": claude_hi(),
             "fan": fan(), "issues": watch_issues(), "heal": heal(), "bootId": read("/proc/sys/kernel/random/boot_id").strip(), "freeMb": r["freeMb"],
             "host": host(), "services": services(), "net": {"rxBps": r["rxBps"], "txBps": r["txBps"]},
             "trends": {"memory": [t["freeMb"] for t in trend], "temp": [t["tempC"] for t in trend], "disk": [t["diskUsedPct"] for t in trend],
@@ -459,6 +582,9 @@ def set_password(target, path=None):
     os.replace(path + ".tmp", path)
 
 
+GRACE = 60  # seconds an app gets to close its files before Docker ends it (the same in clean-stop.py)
+
+
 def handle(action, target=None, runner=run):
     if action == "snapshot":
         return cached_snapshot()
@@ -476,13 +602,18 @@ def handle(action, target=None, runner=run):
             return {"logs": (out + err)[-40000:]}
         if target in PROTECTED and verb != "start":
             raise ValueError("this app keeps the dashboard reachable and cannot be stopped from here")
-        code, out, err = runner(["docker", verb, target] if alone[target] else ["docker", "compose", "-p", target, verb], 300)
+        # Docker's own limit is 10 seconds, then it kills: on this Pi that cut off apps in the middle of closing their files
+        grace = [] if verb == "start" else ["-t", str(GRACE)]
+        code, out, err = runner(["docker", verb, *grace, target] if alone[target] else ["docker", "compose", "-p", target, verb, *grace], 300)
         if not code:
             (by_hand.add if verb == "stop" else by_hand.discard)(target)
     elif action in ("session.start", "session.stop"):
         if target not in repos():
             raise ValueError("unknown project")
         code, out, err = user_systemctl(action.split(".")[1], f"claude-rc@{target}")
+    elif action == "past.start":
+        start_past(target)
+        code, out, err = 0, "", ""
     elif action == "live.stop":
         stop_live(target)
         code, out, err = 0, "", ""

@@ -5,7 +5,7 @@ import { Clock, LoaderCircle, Send } from "lucide-react";
 import { ago, claude, memory, size, when, type ClaudeHi, type HiAccount } from "@/lib/homelab";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
-import { LiveRow, ProjectRow } from "@/components/panel/Sessions";
+import { LiveRow, PastSessions, ProjectRow } from "@/components/panel/Sessions";
 
 export default function SessionsPage() {
   return (
@@ -45,12 +45,24 @@ function Sessions() {
             </section>
           )}
 
+          {d.pastSessions && (
+            <section aria-labelledby="past-title" className="tile">
+              <div>
+                <h2 id="past-title" className="text-[15px] font-semibold">
+                  Stopped
+                </h2>
+                <p className="mt-1 text-muted">Every session started on the Pi, from any folder. Start one to go on where it left off, from the Claude app or in a Terminal tab here.</p>
+              </div>
+              <PastSessions past={d.pastSessions} />
+            </section>
+          )}
+
           <section aria-labelledby="projects-title" className="tile">
             <div>
               <h2 id="projects-title" className="text-[15px] font-semibold">
                 Projects
               </h2>
-              <p className="mt-1 text-muted">Start one to open sessions for it from the Claude app. Stopping asks you to confirm.</p>
+              <p className="mt-1 text-muted">Start one to open new sessions for it from the Claude app. Stopping asks you to confirm.</p>
             </div>
             <ul className="rows">
               {projects.map((s) => (

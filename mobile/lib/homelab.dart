@@ -1,4 +1,5 @@
 // Data from /api/snapshot and the calls to the dashboard server. Mirrors web/lib/homelab.ts: change both together.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -53,6 +54,15 @@ class LiveSession {
   final String? project;
   final bool busy, managed;
   final int startedAt, memMb;
+}
+
+/// A Claude Code session that is not open now, whatever folder it was started in. Starting it goes on where it left off.
+/// [gone]: its folder is no longer there.
+class PastSession {
+  PastSession.fromJson(Map<String, dynamic> j) : id = j['id'], name = j['name'], where = j['where'], lastAt = (j['lastAt'] as num).toInt(), gone = j['gone'] == true;
+  final String id, name, where;
+  final int lastAt;
+  final bool gone;
 }
 
 class Session {
@@ -159,6 +169,7 @@ class Snapshot {
         apps = [for (final a in j['apps']) App.fromJson(a)],
         sessions = [for (final s in j['sessions']) Session.fromJson(s)],
         live = [for (final s in (j['liveSessions'] as List?) ?? const []) LiveSession.fromJson(s)],
+        past = j['pastSessions'] == null ? null : [for (final s in j['pastSessions'] as List) PastSession.fromJson(s)],
         alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool, detail: a['detail'] as String? ?? '')],
         memoryTrend = _numbers(j['trends']['memory']),
         tempTrend = _numbers(j['trends']['temp']),
@@ -179,6 +190,7 @@ class Snapshot {
   final List<App> apps;
   final List<Session> sessions; // the projects in ~/repos, each with a session server that can be started
   final List<LiveSession> live; // every Claude session open on the Pi now; empty from older helpers
+  final List<PastSession>? past; // every other session ever started on the Pi, the latest first; null from older helpers
   final List<({String text, int at, bool attention, String detail})> alerts;
   final List<double> memoryTrend, tempTrend, diskTrend, loadTrend, rxTrend, txTrend; // one reading a minute, oldest first
   // Older helpers leave these out: null or empty.
@@ -337,12 +349,7 @@ class Api {
   /// The terminal (web/app/api/shell): raw bytes both ways. [unlock] is the token the terminal's own password gave,
   /// kept in memory only. Never throws for an HTTP error: the caller reads the status.
   Future<http.Response> shell(String method, String path, {List<int>? body, String unlock = '', Duration? timeout}) async {
-    final req = http.Request(method, server.replace(path: '/api/shell/$path'))
-      ..headers.addAll({
-        if (token != null) 'authorization': 'Bearer $token',
-        if (unlock.isNotEmpty) 'x-homelab-unlock': unlock,
-        if (access?.isSet ?? false) ...{'CF-Access-Client-Id': access!.id, 'CF-Access-Client-Secret': access!.secret},
-      });
+    final req = _shell(method, path, unlock);
     if (body != null) req.bodyBytes = body;
     try {
       final wait = timeout ?? readTimeout;
@@ -350,6 +357,28 @@ class Api {
     } catch (_) {
       throw ServerDown(); // refused, unreachable or too slow
     }
+  }
+
+  /// The terminal's output as one reply that goes on. Null: no connection. Throws a TimeoutException when nothing came within [first].
+  Future<http.StreamedResponse?> shellStream(String path, {String unlock = '', required Duration first}) async {
+    try {
+      return await client.send(_shell('GET', path, unlock)).timeout(first);
+    } on TimeoutException {
+      rethrow;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [path] may end in a query.
+  http.Request _shell(String method, String path, String unlock) {
+    final [where, ...query] = path.split('?');
+    return http.Request(method, server.replace(path: '/api/shell/$where', query: query.isEmpty ? null : query.single))
+      ..headers.addAll({
+        if (token != null) 'authorization': 'Bearer $token',
+        if (unlock.isNotEmpty) 'x-homelab-unlock': unlock,
+        if (access?.isSet ?? false) ...{'CF-Access-Client-Id': access!.id, 'CF-Access-Client-Secret': access!.secret},
+      });
   }
 
   /// The notification switches, and the channel and key this phone needs to receive them (web/app/api/notify).

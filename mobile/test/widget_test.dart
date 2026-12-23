@@ -567,7 +567,8 @@ void main() {
       ..['liveSessions'] = [
         {'id': '1', 'name': 'Homelab scripts', 'where': '~', 'project': null, 'busy': true, 'startedAt': 1795944258, 'memMb': 200, 'managed': false},
         {'id': '2', 'name': 'Fix the card', 'where': 'Kira', 'project': 'Kira', 'busy': false, 'startedAt': 1795944258, 'memMb': 90, 'managed': true},
-      ];
+      ]
+      ..['pastSessions'] = [for (var i = 0; i < 10; i++) {'id': 'p$i', 'name': 'Projecto $i', 'where': 'x', 'lastAt': 1795944258, 'gone': i == 1}];
     final d = Snapshot.fromJson(snap);
     expect((d.claudeCount, d.claudeMb), (2, 350)); // Kira's server already counts the memory of the session inside it
     await tester.pumpWidget(HomelabApp(home: Dashboard(api: fakeApi(snap), onSignOut: () {}, every: const Duration(hours: 1))));
@@ -581,9 +582,13 @@ void main() {
     expect(find.text('brave_montalcini'), findsOneWidget); // a container of its own is one app, not listed twice
     await tester.tap(find.text('Sessions').last);
     await tester.pumpAndSettle();
-    for (final t in ['Open now', 'Homelab scripts', 'Fix the card', 'Projects', 'Kira', 'Shop']) {
+    for (final t in ['Open now', 'Homelab scripts', 'Fix the card', 'Projects', 'Kira', 'Shop', 'Stopped', 'Projecto 0', 'x, folder deleted']) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
+    expect(find.text('Projecto 9'), findsNothing);
+    await tester.tap(find.text('Show all 10'));
+    await tester.pumpAndSettle();
+    expect(find.text('Projecto 9'), findsOneWidget);
   });
 
   test('app tiles fill their rows', () {

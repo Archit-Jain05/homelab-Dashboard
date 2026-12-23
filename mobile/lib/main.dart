@@ -374,6 +374,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   int beats = 0; // one per fresh reading: the Live light sends out a ring each time
   DateTime _widgetAt = DateTime(2000); // when the home-screen widget was last asked to read again
   bool _widgetSet = false;
+  bool allPast = false; // the Sessions tab shows every stopped session, not just the latest
   final live = <double>[]; // free memory at every reading, for a graph that moves between the Pi's minute readings
   final scaffold = GlobalKey<ScaffoldState>();
   late final shell = ShellSession(widget.api); // the terminal's tabs, kept while signed in
@@ -1898,6 +1899,17 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         _list([for (final s in d.live) _liveRow(s)], title: 'Open now'),
         const SizedBox(height: gap),
       ],
+      if (d.past case final past?) ...[
+        _list(
+          [for (final s in allPast ? past : past.take(8)) _pastRow(s)],
+          title: 'Stopped',
+          empty: const Text('Sessions you close show up here.', style: TextStyle(color: muted)),
+          footer: past.length <= 8
+              ? null
+              : TextButton(onPressed: () => setState(() => allPast = !allPast), child: Text(allPast ? 'Show fewer' : 'Show all ${past.length}')),
+        ),
+        const SizedBox(height: gap),
+      ],
       Masonry([
         _list(
           [for (final s in projects) _sessionRow(s)],
@@ -1908,6 +1920,15 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ], min: 340),
     ];
   }
+
+  /// A session that is not open now. Start goes on where it left off, with Remote Control on.
+  Widget _pastRow(PastSession s) => _Row(
+    dot: muted.withValues(alpha: 0.45),
+    name: s.name,
+    detail: '${s.where == '~' ? 'Home folder' : s.where}, ${s.gone ? 'folder deleted' : ago(s.lastAt)}',
+    detailColour: muted,
+    trailing: s.gone ? null : _small('Start', LucideIcons.play, 'past.start ${s.id}', () => _act('past.start', s.id), s.name, quiet: true),
+  );
 
   /// A Claude session open on the Pi now, wherever it was started.
   Widget _liveRow(LiveSession s) => _Row(

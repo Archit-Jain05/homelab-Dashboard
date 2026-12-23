@@ -22,6 +22,7 @@ const data = {
     { id: "266031", name: "Homelab scripts", where: "~", project: null, busy: true, startedAt: now - 3700, memMb: 214, managed: false },
     { id: "4121", name: "Fix the featured blog card", where: "developer-profile", project: "developer-profile", busy: false, startedAt: now - 9 * 3600, memMb: 120, managed: true },
   ],
+  pastSessions: Array.from({ length: 11 }, (_, i) => ({ id: `${i.toString(16)}0000000-0000-4000-8000-000000000000`, name: i ? `Older session ${i}` : "Projecto", where: i % 3 ? "kira" : "~", lastAt: now - (i + 1) * 40_000, gone: i === 4 })),
   fan: { on: false, mode: "auto", high: 65, low: 40 },
   alerts: [
     { text: "Disk trend: disk usb reset", at: now - 7200, attention: true },

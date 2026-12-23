@@ -86,6 +86,61 @@ class Everything(unittest.TestCase):
         self.assertEqual([(s["id"], s["name"], s["where"], s["busy"], s["managed"], s["memMb"]) for s in live],
                          [("2", "Kira", "Kira", False, True, 200), ("1", "Homelab scripts", "~", True, False, 200)])
 
+    def chats(self, d):
+        A, B, C, D, E = (f"{n}0000000-0000-4000-8000-000000000000" for n in "abcde")
+        def chat(ident, *lines, folder="p", at=1000):
+            os.makedirs(f"{d}/{folder}", exist_ok=True)
+            path = f"{d}/{folder}/{ident}.jsonl"
+            with open(path, "a") as f: f.write("".join(json.dumps(l, separators=(",", ":")) + "\n" for l in lines))
+            os.utime(path, (at, at))
+            return path
+        said = lambda text, cwd=d, by="cli": {"type": "user", "message": {"role": "user", "content": text}, "entrypoint": by, "cwd": cwd}
+        chat(A, said("fix the lamp"), {"type": "ai-title", "aiTitle": "Lamp"}, {"type": "custom-title", "customTitle": "Projecto"}, at=3000)
+        chat(B, said("<command-name>/x</command-name>", cwd=d + "/not-there"), said("hello\nthere", cwd=d + "/not-there"), at=2000)
+        chat(C, said("hi", by="sdk-cli"))                    # a script's
+        chat(D, {"type": "mode", "mode": "normal"})          # nothing was said
+        chat("notes", said("x"))
+        chat(E, said("open now"), at=4000)
+        os.symlink("/etc/passwd", f"{d}/p/f0000000-0000-4000-8000-000000000000.jsonl")
+        return A, B, E, chat
+
+    def test_past_sessions_are_every_conversation_that_is_not_open(self):
+        with tempfile.TemporaryDirectory() as d:
+            A, B, E, chat = self.chats(d)
+            found = helper.past_sessions([{"session": E}], d)
+            self.assertEqual([(s["id"], s["name"], s["lastAt"], s["gone"]) for s in found], [(A, "Projecto", 3000, False), (B, "hello there", 2000, True)])
+            path = chat(A, {"type": "custom-title", "customTitle": "Renamed"}, at=5000)
+            with open(path, "a") as f: f.write('{"type":"custom-title","customTitle":"Half')   # being written right now
+            self.assertEqual(helper.past_sessions([{"session": E}], d)[0]["name"], "Renamed")
+            os.remove(path)
+            self.assertNotIn(A, [s["id"] for s in helper.past_sessions([], d)])
+            with mock.patch.object(helper, "CHATS_DIR", d):
+                live = helper.with_titles([{"session": E, "name": "p-8e", "derived": True}, {"session": E, "name": "Mine", "derived": False}, {"session": "../x", "name": "y", "derived": True}])
+            self.assertEqual([s["name"] for s in live], ["open now", "Mine", "y"])
+
+    def test_a_past_session_starts_in_its_folder_with_remote_control_and_no_shell(self):
+        A, B = "a0000000-0000-4000-8000-000000000000", "b0000000-0000-4000-8000-000000000000"
+        past = [{"id": A, "name": "Fix $(reboot); it", "cwd": "/home/archit/x y", "gone": False}, {"id": B, "name": "b", "cwd": "/gone", "gone": True}]
+        calls, live = [], []
+        def runner(cmd):
+            calls.append(cmd)
+            if "new-session" in cmd: live.append({"session": A})
+            return 0, "1\n3\n" if "list-sessions" in cmd else "", ""
+        with mock.patch.object(helper, "live_sessions", lambda: list(live)):
+            for bad in ("c0000000-0000-4000-8000-000000000000", B, None, [A], "; reboot"):
+                with self.assertRaises(ValueError):
+                    helper.start_past(bad, lambda _: past, runner)
+            self.assertEqual(calls, [])
+            helper.start_past(A, lambda _: past, runner)
+            made = calls[1]
+            self.assertEqual(made[made.index("new-session"):], ["new-session", "-d", "-s", "2", "-c", "/home/archit/x y", "-x", "120", "-y", "40",
+                                                                "claude", "--resume", A, "--remote-control=Fix $(reboot); it"])
+            with self.assertRaisesRegex(ValueError, "already open"):
+                helper.start_past(A, lambda _: [], runner)
+            live.clear()
+            with self.assertRaisesRegex(RuntimeError, "tab 2"):
+                helper.start_past(A, lambda _: past, lambda cmd: (0, "1\n3\n" if "list-sessions" in cmd else "", ""), wait=0)
+
     def test_an_open_session_is_stopped_only_when_it_is_listed(self):
         live, sent = [{"id": "12"}], []
         helper.stop_live("12", live, lambda pid, sig: sent.append((pid, sig)))
@@ -169,7 +224,7 @@ class Actions(unittest.TestCase):
             for bad in self.refuse_more:
                 with self.assertRaises(ValueError):
                     helper.handle("app.start", bad, self.runner)
-        self.assertEqual(self.calls, [["docker", "start", "brave_montalcini"], ["docker", "compose", "-p", "n8n", "stop"]])
+        self.assertEqual(self.calls, [["docker", "start", "brave_montalcini"], ["docker", "compose", "-p", "n8n", "stop", "-t", "60"]])
 
     def test_an_app_stopped_from_here_is_marked_until_it_is_started(self):
         helper.by_hand.clear()
@@ -230,7 +285,7 @@ class Actions(unittest.TestCase):
 
     def test_restart_runs_compose_for_that_project_only(self):
         helper.handle("app.restart", "n8n", self.runner)
-        self.assertEqual(self.calls, [["docker", "compose", "-p", "n8n", "restart"]])
+        self.assertEqual(self.calls, [["docker", "compose", "-p", "n8n", "restart", "-t", "60"]])
 
     def test_failure_is_reported(self):
         with self.assertRaises(RuntimeError):
