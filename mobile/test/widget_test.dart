@@ -161,16 +161,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Account and server'));
     await tester.pumpAndSettle();
-    for (final t in ['Change password', 'Sign out', 'Raspberry Pi 4 Model B Rev 1.5']) {
+    for (final t in ['Change password', 'Sign out', 'Notifications']) {
       expect(find.descendant(of: find.byType(Drawer), matching: find.text(t)), findsOneWidget, reason: t);
     }
+    await tester.scrollUntilVisible(find.text('Raspberry Pi 4 Model B Rev 1.5'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
+    expect(find.text('Raspberry Pi 4 Model B Rev 1.5'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Reboot the Pi'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
     expect(find.text('Reboot the Pi'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Check for updates'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
     expect(find.text('Check for updates'), findsOneWidget); // the manual update check, always shown (it says why when it can't install)
   });
 
-  testWidgets('the alerts screen has a switch per kind of notification, and says when the server has no push', (tester) async {
+  testWidgets('the switches per kind of notification are in Account, not on the alerts screen, and say when the server has no push', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), (_) async => {'possible': false, 'decided': false, 'on': false});
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), null));
     final posts = <Object?>[];
@@ -190,6 +192,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alerts').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('2 since the last start'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Disk errors'), findsWidgets);
+    expect(find.text('Send a test'), findsNothing); // the list alone: nothing loads in above it and pushes it down
+    await tester.tap(find.byTooltip('Account and server'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Send a test'), 200, scrollable: find.descendant(of: find.byType(Drawer), matching: find.byType(Scrollable)).first);
     expect(find.textContaining('outside watcher is not set up'), findsOneWidget);
     expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Send a test')).onPressed, isNull);
     final row = find.widgetWithText(SwitchListTile, 'Backups');
@@ -200,8 +208,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(posts, [{'set': 'backup=off'}]);
     expect(tester.widget<SwitchListTile>(row).value, isFalse);
-    await tester.scrollUntilVisible(find.text('2 since the last start'), 200, scrollable: find.byType(Scrollable).last);
-    expect(find.text('Disk errors'), findsWidgets);
   });
 
   testWidgets('a phone joins the channel once after signing in, unless it was turned off here', (tester) async {

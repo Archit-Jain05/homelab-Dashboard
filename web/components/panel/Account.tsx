@@ -6,6 +6,7 @@ import { CircleUserRound, KeyRound, LoaderCircle, LogOut, Power, RotateCw } from
 import { useEffect, useRef, useState } from "react";
 import { useHomelab } from "./Data";
 import { Sheet } from "./Notifications";
+import { NotifySettings } from "./NotifySettings";
 import { Control } from "./ui";
 import { uptime } from "@/lib/widget";
 
@@ -119,6 +120,8 @@ export function AccountDrawer({ a }: { a: AccountState }) {
             </p>
           )}
         </section>
+
+        <NotifySettings />
 
         <section>
           <h3 className="drawer-section">Server</h3>

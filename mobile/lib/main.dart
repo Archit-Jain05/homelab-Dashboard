@@ -1066,6 +1066,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(onPressed: _changePassword, icon: const Icon(LucideIcons.keyRound, size: 15), label: const Text('Change password')),
               ),
+              label('Notifications'),
+              NotifySettings(api: widget.api, say: _say),
               label('Server'),
               if (h != null) ...[fact('Name', h.name, code: true), fact('Model', h.model, code: true), fact('System', h.os, code: true), fact('Kernel', h.kernel, code: true)],
               if (d.uptimeS != null) fact('Up', span(d.uptimeS!), code: true),
@@ -2088,7 +2090,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   List<Widget> _alerts(Snapshot d) {
     final attention = d.alerts.where((a) => a.attention).length;
     return [
-      _lead(d.alerts.isEmpty ? 'Nothing in the last 14 days.' : '${d.alerts.length} in the last 14 days${attention > 0 ? ', $attention worth a look' : ''}. The same alerts go to Discord.'),
+      _lead('${d.alerts.isEmpty ? 'Nothing in the last 14 days.' : '${d.alerts.length} in the last 14 days${attention > 0 ? ', $attention worth a look' : ''}. The same alerts go to Discord.'} Which ones reach your phone is set in Account.'),
       // a list of sentences reads best at a sentence's width, not across a tablet
       Align(
         alignment: Alignment.topLeft,
@@ -2096,11 +2098,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           constraints: const BoxConstraints(maxWidth: 760),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              NotifySettings(api: widget.api, say: _say),
-              const SizedBox(height: 14),
-              _alertsTile(d.alerts),
-            ],
+            children: [_alertsTile(d.alerts)],
           ),
         ),
       ),

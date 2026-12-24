@@ -55,10 +55,14 @@ class NotifySettings extends StatefulWidget {
   State<NotifySettings> createState() => _NotifySettingsState();
 }
 
+// the last answer, so reopening the panel draws the switches at once instead of growing them in
+NotifyInfo? _lastInfo;
+bool _lastHere = false, _lastPossible = false;
+
 class _NotifySettingsState extends State<NotifySettings> {
-  NotifyInfo? info;
+  NotifyInfo? info = _lastInfo;
   String problem = '';
-  bool here = false, possible = false, busy = false;
+  bool here = _lastHere, possible = _lastPossible, busy = false;
 
   @override
   void initState() {
@@ -70,6 +74,9 @@ class _NotifySettingsState extends State<NotifySettings> {
     final s = await pushState();
     try {
       final i = await widget.api.notifyInfo();
+      _lastInfo = i;
+      _lastHere = s.on;
+      _lastPossible = s.possible;
       if (mounted) setState(() => (info = i, here = s.on, possible = s.possible, problem = ''));
     } on ApiError catch (e) {
       if (mounted) setState(() => problem = e.message);
@@ -104,50 +111,47 @@ class _NotifySettingsState extends State<NotifySettings> {
       value: on,
       onChanged: busy ? null : change,
     );
-    return Tile(
-      padding: const EdgeInsets.fromLTRB(16, 8, 10, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          row(
-            'Notifications on this phone',
-            problem.isNotEmpty
-                ? problem
-                : i == null
-                ? 'Reading the settings'
-                : !i.ready
-                ? 'Not connected yet: the server\'s outside watcher is not set up.'
-                : !possible
-                ? 'This device has no push notifications.'
-                : 'They arrive even when the app is closed.',
-            here,
-            i == null || !i.ready || !possible ? null : (v) => _work(() async => v ? pushOn(i) : pushOff(remember: true).then((_) => '')),
-          ),
-          if (i != null) ...[
-            const Divider(height: 12),
-            const Padding(padding: EdgeInsets.only(top: 4), child: Text('For every phone', style: small)),
-            for (final t in i.types)
-              row(t.name, t.about, t.on, (v) => _work(() async {
-                await widget.api.notifySet({'set': '${t.id}=${v ? 'on' : 'off'}'});
-                return '';
-              })),
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: busy || !i.ready
-                    ? null
-                    : () => _work(() async {
-                        await widget.api.notifySet({'test': true});
-                        return here ? 'Sent. It should arrive within a few seconds.' : 'Sent, but notifications are off on this phone.';
-                      }),
-                icon: const Icon(LucideIcons.bellRing, size: 15),
-                label: const Text('Send a test'),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row(
+          'Notifications on this phone',
+          problem.isNotEmpty
+              ? problem
+              : i == null
+              ? 'Reading the settings'
+              : !i.ready
+              ? 'Not connected yet: the server\'s outside watcher is not set up.'
+              : !possible
+              ? 'This device has no push notifications.'
+              : 'They arrive even when the app is closed.',
+          here,
+          i == null || !i.ready || !possible ? null : (v) => _work(() async => v ? pushOn(i) : pushOff(remember: true).then((_) => '')),
+        ),
+        if (i != null) ...[
+          const Divider(height: 12),
+          const Padding(padding: EdgeInsets.only(top: 4), child: Text('For every phone', style: small)),
+          for (final t in i.types)
+            row(t.name, t.about, t.on, (v) => _work(() async {
+              await widget.api.notifySet({'set': '${t.id}=${v ? 'on' : 'off'}'});
+              return '';
+            })),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: busy || !i.ready
+                  ? null
+                  : () => _work(() async {
+                      await widget.api.notifySet({'test': true});
+                      return here ? 'Sent. It should arrive within a few seconds.' : 'Sent, but notifications are off on this phone.';
+                    }),
+              icon: const Icon(LucideIcons.bellRing, size: 15),
+              label: const Text('Send a test'),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

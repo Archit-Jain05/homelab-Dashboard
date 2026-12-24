@@ -4,7 +4,6 @@ import { TriangleAlert } from "lucide-react";
 import { ago, when } from "@/lib/homelab";
 import { useHomelab } from "@/components/panel/Data";
 import { Ready } from "@/components/panel/Frame";
-import { NotifySettings } from "@/components/panel/NotifySettings";
 
 export default function AlertsPage() {
   return (
@@ -23,11 +22,9 @@ function Alerts() {
     <div className="page page-narrow">
       <header>
         <p className="text-muted">
-          {d.alerts.length ? `${d.alerts.length} in the last 14 days${attention ? `, ${attention} ${attention === 1 ? "needs" : "need"} attention` : ""}.` : "Nothing in the last 14 days."} The same alerts go to Discord.
+          {d.alerts.length ? `${d.alerts.length} in the last 14 days${attention ? `, ${attention} ${attention === 1 ? "needs" : "need"} attention` : ""}.` : "Nothing in the last 14 days."} The same alerts go to Discord. Which ones reach your phone is set in Account.
         </p>
       </header>
-
-      <NotifySettings />
 
       {d.alerts.length > 0 && (
         <ul className="tile rows !gap-0 !py-1.5">

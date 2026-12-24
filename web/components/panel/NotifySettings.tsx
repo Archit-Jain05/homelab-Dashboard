@@ -6,15 +6,18 @@ import type { NotifyInfo } from "@/lib/homelab";
 
 type Info = { types: NotifyInfo["types"]; push: { ready: boolean } };
 
-/** What the Homelab app on your phone is told about: one switch per kind, the same ones the app shows. */
+// the last answer, so reopening the account drawer shows the switches at once instead of growing them in
+let last: Info | null = null;
+
+/** What the Homelab app on your phone is told about: one switch per kind, the same ones the app shows. In the account drawer. */
 export function NotifySettings() {
-  const [info, setInfo] = useState<Info | null>(null);
+  const [info, setInfo] = useState<Info | null>(last);
   const [say, setSay] = useState("");
   const [testing, setTesting] = useState(false);
 
   const load = () =>
     fetch("/api/notify")
-      .then(async (r) => (r.ok ? setInfo(await r.json()) : setSay((await r.json()).error)))
+      .then(async (r) => (r.ok ? setInfo((last = await r.json())) : setSay((await r.json()).error)))
       .catch(() => setSay("The server did not answer"));
   useEffect(() => void load(), []);
 
@@ -24,7 +27,7 @@ export function NotifySettings() {
   };
 
   async function flip(id: string, on: boolean) {
-    setInfo((i) => i && { ...i, types: i.types.map((t) => (t.id === id ? { ...t, on } : t)) });
+    setInfo((i) => (last = i && { ...i, types: i.types.map((t) => (t.id === id ? { ...t, on } : t)) }));
     const problem = await post({ set: `${id}=${on ? "on" : "off"}` });
     setSay(problem);
     if (problem) await load(); // show what is really set
@@ -37,14 +40,14 @@ export function NotifySettings() {
   }
 
   return (
-    <section className="tile" aria-labelledby="notify-title">
+    <section aria-labelledby="notify-title">
+      <h3 id="notify-title" className="drawer-section">
+        Notifications
+      </h3>
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h2 id="notify-title" className="font-semibold">
-            Notifications on your phone
-          </h2>
           <p className="text-xs text-muted">
-            {!info ? "Reading the settings" : info.push.ready ? "The Homelab app receives these, even when it is closed. What you turn off here still shows in the list below." : "Not connected yet: phones can't be reached until the outside watcher is set up. The list below works without it."}
+            {!info ? "Reading the settings" : info.push.ready ? "The Homelab app on your phone receives these, even when it is closed. What you turn off here still shows under Alerts." : "Not connected yet: phones can't be reached until the outside watcher is set up. Alerts works without it."}
           </p>
         </div>
         <button type="button" onClick={test} disabled={testing || !info?.push.ready} className="btn">
