@@ -1,6 +1,5 @@
 // Tokens: keep in step with DESIGN.md and web/app/globals.css. The look follows MoneyMind (Archit's own app):
 // Rubik for text, Geist Mono for readings and the one hero figure, glass-sheened tiles on a near-black ground.
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -122,9 +121,7 @@ final theme = ThemeData(
   ),
 );
 
-/// A bento tile: the surface fill, a hairline rim that catches the light at the top left, MoneyMind's soft sheen
-/// across that corner and a breath of the accent leaving at the bottom right. Painted, not blurred: only the plain
-/// ground is ever behind a tile.
+/// A bento tile: one flat surface colour inside a hairline rim.
 class Tile extends StatelessWidget {
   const Tile({super.key, required this.child, this.onTap, this.onLongPress, this.padding = const EdgeInsets.all(16)});
   final Widget child;
@@ -134,8 +131,8 @@ class Tile extends StatelessWidget {
   static const radius = 20.0;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-        painter: const _Sheen(),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(radius), border: Border.all(color: line)),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -146,40 +143,4 @@ class Tile extends StatelessWidget {
           ),
         ),
       );
-}
-
-class _Sheen extends CustomPainter {
-  const _Sheen();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final shape = RRect.fromRectAndRadius(rect, const Radius.circular(Tile.radius));
-    canvas.drawRRect(shape, Paint()..color = surface);
-    // One soft reflection across the top left corner, the same slant and reach whatever the tile's shape.
-    final reach = math.min(size.longestSide, 260.0);
-    canvas.drawRRect(
-        shape,
-        Paint()
-          ..shader = const LinearGradient(colors: [Color(0x12FFFFFF), Color(0x06FFFFFF), Color(0x00FFFFFF)], stops: [0, 0.55, 1])
-              .createShader(Rect.fromPoints(Offset.zero, Offset(reach * 0.8, reach * 0.5))));
-    canvas.drawRRect(
-        shape,
-        Paint()
-          ..shader = RadialGradient(center: const Alignment(1, 1.2), radius: reach / size.shortestSide * 0.6, colors: [accent.withValues(alpha: 0.05), accent.withValues(alpha: 0)])
-              .createShader(rect));
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(rect.deflate(0.5), const Radius.circular(Tile.radius - 0.5)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [const Color(0x30FFFFFF), line, line, accent.withValues(alpha: 0.22)],
-            stops: const [0, 0.35, 0.75, 1],
-          ).createShader(rect));
-  }
-
-  @override
-  bool shouldRepaint(_Sheen old) => false;
 }

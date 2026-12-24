@@ -48,30 +48,26 @@ input[type="checkbox"] { accent-color: var(--color-accent); }
     background-size: 16px 16px;
   }
 
-  /* ---- Tiles: smoked glass. A grey body, one soft reflection across the top-left corner (same slant and reach
-     whatever the tile's shape), a little cyan light leaving at the bottom right, and a rim lit the same way. */
+  /* ---- Tiles: one flat surface colour inside a hairline rim. */
   .tile {
     position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 10px; min-width: 0;
     padding: 16px; border-radius: 20px; container-type: inline-size;
-    background:
-      linear-gradient(122deg, rgb(185 186 189 / 0.08) 0, rgb(185 186 189 / 0.032) 110px, transparent 210px),
-      radial-gradient(60% 55% at 100% 112%, rgb(51 219 245 / 0.07), transparent 100%),
-      linear-gradient(135deg, #19191c, var(--color-surface) 55%, #121214);
+    background: var(--color-surface);
   }
   .tile::before {
     content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 1px; pointer-events: none;
-    background: linear-gradient(135deg, rgb(185 186 189 / 0.34), rgb(242 242 240 / 0.08) 35%, rgb(242 242 240 / 0.06) 70%, rgb(51 219 245 / 0.3));
+    background: var(--color-line);
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    opacity: 0.85; transition: opacity 200ms;
+    transition: background-color 200ms;
   }
-  /* A tile you can act on brightens its rim and catches a little more light. */
+  /* A tile you can act on brightens its rim and its body a little. */
   .tile-act::after {
     content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
-    background: radial-gradient(90% 70% at 0 0, rgb(255 255 255 / 0.045), transparent 70%);
+    background: rgb(255 255 255 / 0.025);
     transition: opacity 200ms;
   }
   @media (hover: hover) {
-    .tile-act:hover::before { opacity: 1; }
+    .tile-act:hover::before { background: rgb(242 242 240 / 0.16); }
     .tile-act:hover::after { opacity: 1; }
   }
   .tile-head { display: flex; align-items: center; gap: 8px; min-height: 24px; }
