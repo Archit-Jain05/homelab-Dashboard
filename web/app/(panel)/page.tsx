@@ -265,7 +265,7 @@ function Home() {
               ))}
             </ul>
           ) : (
-            <p className="text-muted">No alerts in the last 14 days. Problems also go to Discord.</p>
+            <p className="text-muted">{d.alertsCleared && Date.now() / 1000 - d.alertsCleared < 14 * 86400 ? `Nothing new since you cleared them ${ago(d.alertsCleared)}.` : "No alerts in the last 14 days."} Problems also go to Discord.</p>
           )}
         </Tile>
 

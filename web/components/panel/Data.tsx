@@ -17,6 +17,8 @@ type Value = {
   /** Counts fresh readings, so the Live light can send out one ring per reading (the Pi's heartbeat). */
   beat: number;
   act: (action: string, target?: string) => Promise<void>;
+  /** Read the Pi again now, after a change made outside act(). */
+  refresh: () => Promise<void>;
   showLogs: (app: App | null) => Promise<void>;
   clearNotice: () => void;
   logout: () => Promise<void>;
@@ -125,7 +127,7 @@ export function HomelabProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ data, error, notice, busy, armed, host, logs, live, beat, act, showLogs, clearNotice: () => setNotice(""), logout }}>
+    <Ctx.Provider value={{ data, error, notice, busy, armed, host, logs, live, beat, act, refresh, showLogs, clearNotice: () => setNotice(""), logout }}>
       {children}
     </Ctx.Provider>
   );

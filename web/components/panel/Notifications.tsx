@@ -127,7 +127,7 @@ export function NoticeDrawer({ n }: { n: Notices }) {
       }
       foot={
         <Link href="/alerts" onClick={close} className="tile-more !ml-0">
-          All alerts from the last 14 days
+          All alerts
         </Link>
       }
     >

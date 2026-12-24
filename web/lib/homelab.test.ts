@@ -66,4 +66,9 @@ describe("toAlerts", () => {
     expect(list[1]).toEqual({ text: "Immich is down", at: 2, attention: true, detail: "why" });
     expect("detail" in list[0]).toBe(false);
   });
+  it("leaves out what came before a clear, and keeps a problem settled by something after it", () => {
+    const list = toAlerts([e("n8n is running again", "ok", "app:n8n", 30), e("n8n is down", "bad", "app:n8n", 20), e("Immich is down", "bad", "app:immich", 10)], 15);
+    expect(list.map((a) => [a.text, a.attention])).toEqual([["n8n is running again", false], ["n8n is down", false]]);
+    expect(toAlerts([e("a", "ok", "a", 3), e("b", "ok", "b", 2)], 0, 1).map((a) => a.text)).toEqual(["a"]);
+  });
 });

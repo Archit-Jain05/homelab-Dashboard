@@ -1358,7 +1358,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       const SizedBox(height: gap),
       Rows(readings, n: perRow(readings.length, 4)),
       apps,
-      Masonry([sessions, _group('Latest alerts', _alertsTile(d.alerts.take(3)), see: 3), ?manage, if (d.host != null) _group('Host', _host(d.host!))]),
+      Masonry([sessions, _group('Latest alerts', _alertsTile(d.alerts.take(3), _noAlerts(d)), see: 3), ?manage, if (d.host != null) _group('Host', _host(d.host!))]),
     ];
   }
 
@@ -1784,8 +1784,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     );
   }
 
-  Widget _alertsTile(Iterable<({String text, int at, bool attention, String detail})> alerts) =>
-      _list([for (final a in alerts) _alertRow(a)], empty: const Text('No alerts in the last 14 days.', style: TextStyle(color: muted)));
+  Widget _alertsTile(Iterable<({String text, int at, bool attention, String detail})> alerts, String empty) =>
+      _list([for (final a in alerts) _alertRow(a)], empty: Text(empty, style: const TextStyle(color: muted)));
+
+  /// When Alerts was last cleared, if within the 14 days the list covers; else 0.
+  int _cleared(Snapshot d) => DateTime.now().millisecondsSinceEpoch ~/ 1000 - d.alertsCleared < 14 * 86400 ? d.alertsCleared : 0;
+  String _noAlerts(Snapshot d) => _cleared(d) > 0 ? 'Nothing new since you cleared them ${ago(_cleared(d))}.' : 'No alerts in the last 14 days.';
 
   /// Links to the sites that run the rest of the setup, by group. Plain Lucide marks: no icons fetched from them.
   Widget _manage(List<Portal> portals) {
@@ -2089,8 +2093,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 
   List<Widget> _alerts(Snapshot d) {
     final attention = d.alerts.where((a) => a.attention).length;
+    final span = _cleared(d) > 0 ? 'since you cleared them ${ago(_cleared(d))}' : 'in the last 14 days';
     return [
-      _lead('${d.alerts.isEmpty ? 'Nothing in the last 14 days.' : '${d.alerts.length} in the last 14 days${attention > 0 ? ', $attention worth a look' : ''}. The same alerts go to Discord.'} Which ones reach your phone is set in Account.'),
+      _lead('${d.alerts.isEmpty ? _noAlerts(d) : '${d.alerts.length} $span${attention > 0 ? ', $attention worth a look' : ''}. The same alerts go to Discord.'} Which ones reach your phone is set in Account.'),
       // a list of sentences reads best at a sentence's width, not across a tablet
       Align(
         alignment: Alignment.topLeft,
@@ -2098,14 +2103,90 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           constraints: const BoxConstraints(maxWidth: 760),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [_alertsTile(d.alerts)],
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _small('History', LucideIcons.history, 'alerts.history', _history, ''),
+                    if (d.alerts.isNotEmpty) _small('Clear', LucideIcons.eraser, 'alerts.clear', _clearAlerts, 'alerts'),
+                  ],
+                ),
+              ),
+              _alertsTile(d.alerts, _noAlerts(d)),
+            ],
           ),
         ),
       ),
     ];
   }
 
-  Widget _alertRow(({String text, int at, bool attention, String detail}) a) => Padding(
+  /// Alerts starts over here and on the web; the history keeps them.
+  Future<void> _clearAlerts() async {
+    HapticFeedback.lightImpact();
+    setState(() => busy = 'alerts.clear');
+    try {
+      await widget.api.clearAlerts();
+      await _refresh();
+      if (mounted) _say('Alerts cleared. They are still in History.');
+    } on LoggedOut {
+      (widget.onExpired ?? widget.onSignOut)();
+    } on ApiError catch (e) {
+      if (mounted) _say(e.message);
+    } finally {
+      if (mounted) setState(() => busy = '');
+    }
+  }
+
+  /// Every alert the Pi kept, cleared ones included, with the date and time of each.
+  Future<void> _history() async {
+    setState(() => busy = 'alerts.history');
+    try {
+      final log = await widget.api.alertHistory();
+      if (!mounted) return;
+      setState(() => busy = '');
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Alert history'), backgroundColor: ground, surfaceTintColor: Colors.transparent),
+            body: SafeArea(
+              top: false,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _lead(log.isEmpty ? 'No alerts in the last 60 days.' : '${log.length} in the last 60 days, cleared ones included.'),
+                          if (log.isNotEmpty) _list([for (final a in log) _alertRow(a, full: true)]),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } on LoggedOut {
+      (widget.onExpired ?? widget.onSignOut)();
+    } on ApiError catch (e) {
+      if (mounted) _say(e.message);
+    } finally {
+      if (mounted) setState(() => busy = '');
+    }
+  }
+
+  /// [full]: the history's row, with the date and time instead of "2 h ago".
+  Widget _alertRow(({String text, int at, bool attention, String detail}) a, {bool full = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2124,7 +2205,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           ),
         ),
         const SizedBox(width: 10),
-        Text(ago(a.at), style: small),
+        Text(full ? when(a.at) : ago(a.at), style: small),
       ],
     ),
   );

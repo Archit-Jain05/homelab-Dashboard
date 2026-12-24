@@ -210,6 +210,41 @@ void main() {
     expect(tester.widget<SwitchListTile>(row).value, isFalse);
   });
 
+  testWidgets('Clear empties Alerts on the Pi, and History still lists them with their date and time', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), (_) async => {'possible': false, 'decided': false, 'on': false});
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('homelab/push'), null));
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final disk = {'text': 'Disk errors', 'at': now - 7200, 'attention': true, 'detail': '2 since the last start'};
+    final posts = <Object?>[];
+    var cleared = 0;
+    final api = Api(serverUri('pi')!, token: 't', client: MockClient((r) async {
+      if (r.url.path == '/api/alerts') {
+        if (r.method == 'POST') {
+          posts.add(jsonDecode(r.body));
+          cleared = now;
+          return http.Response('{}', 200);
+        }
+        return http.Response(jsonEncode({'alerts': [disk], 'cleared': cleared}), 200);
+      }
+      return http.Response(jsonEncode(r.url.path == '/api/snapshot' ? {...snapshot(), 'alerts': cleared > 0 ? [] : [disk], 'alertsCleared': cleared} : {}), 200);
+    }));
+    await tester.pumpWidget(HomelabApp(home: Dashboard(api: api, onSignOut: () {}, every: const Duration(hours: 1))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alerts').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Disk errors'), findsWidgets);
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(posts, [{'clear': true}]);
+    expect(find.text('Clear'), findsNothing); // nothing left to clear
+    expect(find.textContaining('Nothing new since you cleared them just now.'), findsWidgets);
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alert history'), findsOneWidget);
+    expect(find.text('Disk errors'), findsOneWidget);
+    expect(find.text(when(now - 7200)), findsOneWidget);
+  });
+
   testWidgets('a phone joins the channel once after signing in, unless it was turned off here', (tester) async {
     final calls = <String>[];
     var decided = false;

@@ -16,7 +16,7 @@ HELPER = os.environ.get("HELPER_SOCKET", "/run/homelab-dash/helper.sock")
 STATE_DIR = os.environ.get("STATE_DIRECTORY", "/var/lib/homelab-dash-notify")
 WATCH_URL, WATCH_KEY = os.environ.get("WATCH_URL", "").rstrip("/"), os.environ.get("WATCH_KEY", "")
 EVERY = 30                 # seconds between readings
-KEEP, KEEP_S = 200, 14 * 86400
+KEEP, KEEP_S = 500, 60 * 86400   # the alert history; the Alerts list itself shows the last 14 days
 RETRY_S = 86400            # an event that could not be sent for a day stays in the history only
 
 TYPES = [  # id, name, what it covers; the app and the web show one switch for each
@@ -289,8 +289,12 @@ class Notifier:
 
     def handle(self, action, target=None):
         with self.lock:
-            if action == "events":
-                return {"events": self.data["events"]}
+            if action == "events":   # cleared: the time Alerts was last cleared; older events show only in its history
+                return {"events": self.data["events"], "cleared": self.data.get("cleared", 0)}
+            if action == "clear":
+                self.data["cleared"] = int(self.clock())
+                self.save()
+                return {}
             if action == "info":   # for a signed-in phone or browser; the key opens the sealed texts
                 return {"types": [{"id": i, "name": n, "about": a, "on": i not in self.data["mute"]} for i, n, a in TYPES],
                         "push": {"ready": self.linked, "topic": topic(WATCH_KEY), "key": self.data["key"]}}

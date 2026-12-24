@@ -147,6 +147,15 @@ class Sending(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.n.handle("set", bad)
 
+    def test_clearing_alerts_keeps_them_in_the_history_and_over_a_restart(self):
+        self.n.handle("login", "a phone")
+        self.assertEqual(self.n.handle("events")["cleared"], 0)
+        self.t += 60
+        self.assertEqual(self.n.handle("clear"), {})
+        self.n = self.make()
+        got = self.n.handle("events")
+        self.assertEqual((got["cleared"], len(got["events"])), (self.t, 1))
+
     def test_back_after_an_outage_is_one_notification(self):
         self.answer = {"now": 0, "was": "offline", "downS": 1200}
         self.n.look(); self.n.beat()

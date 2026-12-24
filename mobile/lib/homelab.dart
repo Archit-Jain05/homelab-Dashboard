@@ -170,7 +170,8 @@ class Snapshot {
         sessions = [for (final s in j['sessions']) Session.fromJson(s)],
         live = [for (final s in (j['liveSessions'] as List?) ?? const []) LiveSession.fromJson(s)],
         past = j['pastSessions'] == null ? null : [for (final s in j['pastSessions'] as List) PastSession.fromJson(s)],
-        alerts = [for (final a in j['alerts']) (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool, detail: a['detail'] as String? ?? '')],
+        alerts = [for (final a in j['alerts']) _alert(a)],
+        alertsCleared = (j['alertsCleared'] as num?)?.toInt() ?? 0,
         memoryTrend = _numbers(j['trends']['memory']),
         tempTrend = _numbers(j['trends']['temp']),
         diskTrend = _numbers(j['trends']['disk']),
@@ -191,7 +192,8 @@ class Snapshot {
   final List<Session> sessions; // the projects in ~/repos, each with a session server that can be started
   final List<LiveSession> live; // every Claude session open on the Pi now; empty from older helpers
   final List<PastSession>? past; // every other session ever started on the Pi, the latest first; null from older helpers
-  final List<({String text, int at, bool attention, String detail})> alerts;
+  final List<({String text, int at, bool attention, String detail})> alerts; // the last 14 days, since Alerts was last cleared
+  final int alertsCleared; // when Alerts was last cleared (unix time, 0: never); the rest is in Api.alertHistory
   final List<double> memoryTrend, tempTrend, diskTrend, loadTrend, rxTrend, txTrend; // one reading a minute, oldest first
   // Older helpers leave these out: null or empty.
   final ClaudeHi? claudeHi;
@@ -233,6 +235,9 @@ String span(int seconds) {
   if (h > 0) return '$h h ${m % 60} min';
   return '$m min';
 }
+
+({String text, int at, bool attention, String detail}) _alert(dynamic a) =>
+    (text: a['text'] as String, at: a['at'] as int, attention: a['attention'] as bool, detail: a['detail'] as String? ?? '');
 
 String when(int? unix) {
   if (unix == null) return 'never';
@@ -384,6 +389,11 @@ class Api {
   /// The notification switches, and the channel and key this phone needs to receive them (web/app/api/notify).
   Future<NotifyInfo> notifyInfo() async => NotifyInfo.fromJson(await _call('/api/notify'));
   Future<void> notifySet(Map<String, Object> change) => _call('/api/notify', body: change);
+
+  /// Every alert the Pi kept (60 days), newest first, cleared or not (web/app/api/alerts).
+  Future<List<({String text, int at, bool attention, String detail})>> alertHistory() async => [for (final a in (await _call('/api/alerts'))['alerts']) _alert(a)];
+  /// Alerts starts over on every phone and browser; the history keeps what was there.
+  Future<void> clearAlerts() => _call('/api/alerts', body: const {'clear': true});
 
   Future<Snapshot> snapshot() async => Snapshot.fromJson(await _call('/api/snapshot', timeout: readTimeout));
   Future<Map<String, dynamic>> action(String action, [String? target]) =>

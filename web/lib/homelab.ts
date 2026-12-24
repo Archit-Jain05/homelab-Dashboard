@@ -13,10 +13,11 @@ export type Event = { id: string; type: string; level: "bad" | "warn" | "ok" | "
 /** What the notification service offers: a switch per kind, and what a phone needs to receive them (ready: the outside watcher answers). */
 export type NotifyInfo = { types: { id: string; name: string; about: string; on: boolean }[]; push: { ready: boolean; topic: string; key: string } };
 
-/** The history as the alert lists show it, newest first. A problem needs attention only while nothing newer settled it (the same tag). */
-export function toAlerts(events: Event[]): Alert[] {
+/** The history as the alert lists show it, newest first: only what came after `since` (unix time), at most `limit`.
+ *  A problem needs attention only while nothing newer settled it (the same tag). */
+export function toAlerts(events: Event[], since = 0, limit = 60): Alert[] {
   const settled = new Set<string>();
-  return events.slice(0, 60).map((e) => {
+  return events.filter((e) => e.at > since).slice(0, limit).map((e) => {
     const attention = (e.level === "bad" || e.level === "warn") && !settled.has(e.tag);
     settled.add(e.tag);
     return { text: e.title, at: e.at, attention, ...(e.text ? { detail: e.text } : {}) };
@@ -49,7 +50,8 @@ export type Snapshot = {
   sessions: Session[]; // the projects in ~/repos, each with a session server that can be started
   liveSessions?: LiveSession[]; // older helpers leave it out
   pastSessions?: PastSession[]; // every other session ever started on the Pi, the latest first; older helpers leave it out
-  alerts: Alert[];
+  alerts: Alert[]; // the last 14 days, since Alerts was last cleared
+  alertsCleared?: number; // when Alerts was last cleared (unix time, 0: never); added by the web server; the rest is in /api/alerts
   claudeHi?: ClaudeHi; // older helpers leave it out
   host?: Host; // older helpers leave out host, services and net
   services?: Service[];
