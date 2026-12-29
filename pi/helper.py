@@ -375,8 +375,10 @@ def start_past(target, find=None, runner=None, wait=20):
         raise RuntimeError("20 terminal tabs are open; close one first")
     # no shell in between: tmux runs these words as they are
     claude = ["claude", "--resume", target, f"--remote-control={past[target]['name']}"]
-    code, out, err = runner([*env, "systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=homelab-tab-{tab}-{secrets.token_hex(3)}", "--",
-                             *tmux, "new-session", "-d", "-s", tab, "-c", past[target]["cwd"], "-x", "120", "-y", "40", *claude])
+    # A service, not --scope: a scope is a child of this process, and the first one starts the tmux server, so every later tab would
+    # have this service's umask (new folders can't be entered) and its read-only /usr. systemd would also fill in $ in the words.
+    code, out, err = runner([*env, "systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", "--property=Type=forking",
+                             "--property=UMask=0022", f"--unit=homelab-tab-{tab}-{secrets.token_hex(3)}", "--", *env, *tmux, "new-session", "-d", "-s", tab, "-c", past[target]["cwd"], "-x", "120", "-y", "40", *claude])
     if code:
         raise RuntimeError((err or out).strip()[-300:] or "the session did not start")
     until = time.time() + wait

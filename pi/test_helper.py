@@ -133,6 +133,8 @@ class Everything(unittest.TestCase):
             self.assertEqual(calls, [])
             helper.start_past(A, lambda _: past, runner)
             made = calls[1]
+            self.assertNotIn("--scope", made)   # a scope would hand this service's umask and read-only /usr to every tab
+            self.assertTrue({"--property=UMask=0022", "--expand-environment=no"} <= set(made))
             self.assertEqual(made[made.index("new-session"):], ["new-session", "-d", "-s", "2", "-c", "/home/archit/x y", "-x", "120", "-y", "40",
                                                                 "claude", "--resume", A, "--remote-control=Fix $(reboot); it"])
             with self.assertRaisesRegex(ValueError, "already open"):
